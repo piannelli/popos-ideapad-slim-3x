@@ -128,11 +128,34 @@ remaining drain to chase.
 ## Power off
 
 Open. After Power off the laptop goes dark and starts again about one
-second later. Things tried without effect: `efi=noruntime` (this fixed
-Restart only), and writing the embedded controller's modern-standby
-(register 0x23) and enable (0x35) notices before shutdown. Suspects are the
-embedded controller and the PMIC power-on configuration. A newer BIOS than
-RVCN26WW exists and has not been tried.
+second later.
+
+What is known:
+
+- The PMK8550 keeps a power-on event log (SDAM 0x7400/0x7500, same format
+  as Qualcomm's downstream `pmic-pon-log.c`). Every Power off is logged as
+  `RESET trigger PS_HOLD, reset type HARD_RESET`, then
+  `PON trigger HARD_RESET`. So no wake source is involved: the firmware's
+  PSCI SYSTEM_OFF releases PS_HOLD while the PMIC's PS_HOLD type
+  (PON_PBS 0x852) still says "hard reset", and the PMIC powers back on.
+  Holding the power button logs `KPDPWR_N_S2, SHUTDOWN`.
+- **Do not write the PON_PBS block (SID 0, 0x0800-0x08ff) from Linux.**
+  The write takes a synchronous external abort inside the SPMI arbiter
+  driver with its lock held; the system hangs and needs a forced power-off.
+- The embedded controller's ACPI interface has no power-state command;
+  writing its modern-standby (0x23) and enable (0x35) registers before
+  shutdown changes nothing.
+- arm64 Linux only uses the UEFI ResetSystem service for restart, never
+  for power off. Calling ResetSystem(SHUTDOWN) from a small module (with
+  EFI runtime services on) made the laptop stay off **once**, logged as
+  `PS_HOLD, SHUTDOWN`, and failed on six later attempts. The firmware
+  takes the call and the PMIC still does a hard reset. What made the one
+  attempt work is not known.
+- With EFI runtime services on, Restart through UEFI hangs. Clearing
+  `EFI_RT_SUPPORTED_RESET_SYSTEM` in `efi.runtime_supported_mask` sends it
+  through PSCI, which works. Not used, since `efi=noruntime` does the same.
+
+Not tried: a BIOS newer than RVCN26WW.
 
 ## Embedded controller
 

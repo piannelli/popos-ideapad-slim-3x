@@ -78,8 +78,8 @@ and remove the stick.
 
 ## 6. First boot
 
-- The disk passphrase prompt is plain text on a black screen. Type the
-  passphrase and press Enter.
+- If you chose encryption, the graphical unlock screen asks for the
+  passphrase.
 - Log in, connect to Wi-Fi, then run:
 
       sudo /usr/local/share/lenovo-slim3x/post-install.sh

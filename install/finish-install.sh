@@ -51,8 +51,9 @@ fi
 
 # Boot options. rd.driver.blacklist keeps the display and DSP drivers out of
 # early boot (lenovo-late-drivers loads them once the disk is unlocked);
-# efi=noruntime makes Restart work.
-OPTS_LIST="quiet loglevel=0 systemd.show_status=false rd.driver.blacklist=msm,qcom_q6v5_pas efi=noruntime"
+# efi=noruntime makes Restart work. With "splash" the graphical unlock
+# screen runs on the firmware framebuffer until the real driver takes over.
+OPTS_LIST="quiet splash loglevel=0 systemd.show_status=false rd.driver.blacklist=msm,qcom_q6v5_pas efi=noruntime"
 OPTS_LIST="$OPTS_LIST" python3 - "$R/etc/kernelstub/configuration" <<'EOP'
 import json, os, sys
 p = sys.argv[1]
@@ -61,7 +62,7 @@ u = c['user']
 u['live_mode'] = False
 u['manage_mode'] = True
 u['setup_loader'] = True
-drop = {'splash', 'clk_ignore_unused', 'pd_ignore_unused', 'regulator_ignore_unused'}
+drop = {'clk_ignore_unused', 'pd_ignore_unused', 'regulator_ignore_unused'}
 opts = [o for o in u['kernel_options'] if o not in drop]
 for o in os.environ['OPTS_LIST'].split():
     if o not in opts:

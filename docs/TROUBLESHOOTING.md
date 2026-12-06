@@ -9,9 +9,10 @@ Choose the "safe graphics" entry. It boots without the GPU driver, on the
 firmware's framebuffer. Then check that the GPU firmware
 (`qcdxkmsucpurwa.mbn`) is installed, see [FIRMWARE.md](FIRMWARE.md).
 
-**The disk passphrase prompt is plain text.**
-Expected. The display driver is deliberately loaded after the disk is
-unlocked.
+**The disk passphrase prompt is plain text instead of graphical.**
+The boot options lack `splash`. The graphical prompt runs on the firmware's
+framebuffer; the real display driver is deliberately loaded after the disk
+is unlocked.
 
 **No Wi-Fi.**
 Check `dmesg | grep ath11k`. A board-data or firmware error means the files

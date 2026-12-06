@@ -26,7 +26,9 @@ DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
   If the display and DSP drivers start inside the initramfs, the disk
   passphrase prompt goes black and the DSP firmware is not found. They are
   kept out of early boot and loaded right after the root filesystem is
-  mounted. dracut's `rd.driver.blacklist` keeps working after early boot
+  mounted. The graphical unlock screen (Plymouth, enabled by `splash`)
+  still works: it draws on the firmware framebuffer through `simpledrm`
+  and moves to the real driver when that loads. dracut's `rd.driver.blacklist` keeps working after early boot
   (through `/run/modprobe.d/initramfsblacklist.conf`), so the service
   removes that file first. It also loads `scmi_perf_domain` and
   `scmi_cpufreq`, which gives CPU frequency scaling.

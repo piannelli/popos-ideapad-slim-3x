@@ -47,7 +47,7 @@ card or a touch panel. Those are **untested** here; see
 | Kernel updates | works | tested with one same-version kernel rebuild |
 | HDMI / USB-C audio | untested | playback devices appear; never heard on a screen with speakers |
 | **Power off** | **broken** | the laptop starts again about a second later |
-| Disk encryption prompt | cosmetic | passphrase prompt is plain text, not graphical |
+| Disk encryption prompt | works | graphical unlock screen |
 | BIOS updates from Linux | no | no writable UEFI variables |
 
 Known problems and their workarounds are in

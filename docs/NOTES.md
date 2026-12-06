@@ -155,7 +155,7 @@ What is known:
   `EFI_RT_SUPPORTED_RESET_SYSTEM` in `efi.runtime_supported_mask` sends it
   through PSCI, which works. Not used, since `efi=noruntime` does the same.
 
-All of the above was observed on BIOS RVCN26WW. Not yet re-tested on RVCN35WW.
+Observed on BIOS RVCN26WW; Power off behaves the same on RVCN35WW (same PMIC log entry, same PMIC configuration).
 
 ## Embedded controller
 

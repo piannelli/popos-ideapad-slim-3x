@@ -56,6 +56,5 @@ the two names the sound card asks for.
 
 ## BIOS
 
-The BIOS can only be updated from Windows. Linux cannot hand a firmware
-capsule to this BIOS because no UEFI variables are writable. Update the
-BIOS before you remove Windows.
+Lenovo only supports updating the BIOS from Windows, but it can be done
+from a UEFI Shell: see [BIOS-UPDATE.md](BIOS-UPDATE.md).

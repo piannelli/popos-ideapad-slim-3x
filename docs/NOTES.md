@@ -155,7 +155,7 @@ What is known:
   `EFI_RT_SUPPORTED_RESET_SYSTEM` in `efi.runtime_supported_mask` sends it
   through PSCI, which works. Not used, since `efi=noruntime` does the same.
 
-Not tried: a BIOS newer than RVCN26WW.
+All of the above was observed on BIOS RVCN26WW. Not yet re-tested on RVCN35WW.
 
 ## Embedded controller
 

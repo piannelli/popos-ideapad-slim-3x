@@ -15,7 +15,7 @@ It was developed and tested on **one unit**:
 | Touchpad | Synaptics, I2C HID |
 | Fingerprint | Elan 04f3:0c98 |
 | Ports used | one USB-C (left side), HDMI, USB-A, headset jack |
-| BIOS | RVCN26WW |
+| BIOS | RVCN35WW (developed on RVCN26WW) |
 | OS | Pop!_OS 26.04 ARM64, kernel 7.2.15 |
 
 Other units of the same model exist with a FastConnect 7800 (WCN7850) Wi-Fi
@@ -48,7 +48,7 @@ card or a touch panel. Those are **untested** here; see
 | HDMI / USB-C audio | untested | playback devices appear; never heard on a screen with speakers |
 | **Power off** | **broken** | the laptop starts again about a second later |
 | Disk encryption prompt | works | graphical unlock screen |
-| BIOS updates from Linux | no | no writable UEFI variables |
+| BIOS updates | works without Windows | through a UEFI Shell, see [docs/BIOS-UPDATE.md](docs/BIOS-UPDATE.md); done once |
 
 Known problems and their workarounds are in
 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). What was learned about
@@ -114,7 +114,8 @@ variants.
 | `windows/Export-Firmware.ps1` | Copies the firmware out of Windows |
 | `tools/` | Build the device tree and the installer image, install firmware |
 | `install/` | Finish the install; first-boot setup |
-| `docs/` | Install guide, firmware, hardware notes, troubleshooting |
+| `uefi/` | UEFI Shell scripts for the BIOS update |
+| `docs/` | Install guide, firmware, BIOS update, hardware notes, troubleshooting |
 
 ## Credits
 

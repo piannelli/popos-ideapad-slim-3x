@@ -22,7 +22,7 @@ Boot**. The boot menu used here is an unsigned GRUB build.
 On another Linux computer (x86 is fine):
 
     sudo apt install xorriso squashfs-tools python3 git patch
-    git clone https://github.com/mega-labs/popos-ideapad-slim-3x.git
+    git clone https://github.com/piannelli/popos-ideapad-slim-3x.git
     cd popos-ideapad-slim-3x
     tools/fetch-upstream.sh
     sudo tools/build-iso.sh /path/to/pop-os_26.04_arm64.iso /path/to/slim3x-firmware slim3x.iso

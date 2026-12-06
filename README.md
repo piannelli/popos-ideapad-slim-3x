@@ -70,7 +70,7 @@ the hardware, and the evidence for each device tree change, is in
     powershell -ExecutionPolicy Bypass -File windows\Export-Firmware.ps1 -Destination E:\slim3x-firmware
 
     # on the Linux computer
-    git clone https://github.com/mega-labs/popos-ideapad-slim-3x.git
+    git clone https://github.com/piannelli/popos-ideapad-slim-3x.git
     cd popos-ideapad-slim-3x
     tools/fetch-upstream.sh
     sudo tools/build-iso.sh pop-os_26.04_arm64.iso /path/to/slim3x-firmware slim3x.iso

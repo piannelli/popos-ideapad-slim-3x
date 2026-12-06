@@ -19,6 +19,13 @@ if [ -f /usr/lib/firmware/ath11k/WCN6855/hw2.1/board.bin ]; then
 		dpkg-divert --list "$p" | grep -q . || dpkg-divert --local --no-rename --divert "$p.distrib" --add "$p"
 	done
 fi
+# Memory-speed module (see docs/NOTES.md). DKMS rebuilds it on kernel updates.
+if command -v dkms >/dev/null && [ -d "/lib/modules/$(uname -r)/build" ]; then
+	dkms status slim3x-ddrvote/1.0 | grep -q installed || { dkms add slim3x-ddrvote/1.0 2>/dev/null || true; dkms install slim3x-ddrvote/1.0; }
+	systemctl enable --now lenovo-ddrvote.service
+else
+	echo "note: dkms or kernel headers missing, memory-speed module not built (apt install dkms linux-headers-generic)"
+fi
 systemctl daemon-reload
 systemctl enable --now lenovo-fp-check.service lenovo-rtc-save.timer debondragon-fan.service
 systemctl enable lenovo-late-drivers.service lenovo-rtc-restore.service \

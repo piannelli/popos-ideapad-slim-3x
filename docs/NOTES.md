@@ -88,6 +88,34 @@ Only a same-version kernel rebuild has been tested. A new kernel version
 may need device tree changes; if it does not boot, use the last known good
 entry.
 
+## Memory speed
+
+The RAM is LPDDR5 at 8448 MT/s. Bandwidth is good out of the box (STREAM
+triad about 55-60 GB/s on one core, 77 GB/s on two, 68 GB/s on eight), but
+random-access latency to RAM measured **about 225 ns** on kernel 7.2
+(pointer chase, 1 GiB, 2 MB pages). Published measurements of the
+Snapdragon X Elite under Windows are around 110 ns.
+
+On this SoC the operating system has to vote for memory bus speed. Mainline
+has no memory-latency governor for it (the CPUCP "memlat" series is not
+merged), and the bandwidth monitor keeps the DDR vote at 2-6 GB/s out of a
+16.9 GB/s table, even with four cores streaming.
+
+`slim3x-ddrvote` is a small DKMS kernel module that holds a maximum vote on
+the three bandwidth-monitor paths; `lenovo-ddrvote.service` loads it.
+
+| | default | with the module |
+|---|---|---|
+| 1 GiB random access | 227 ns | 159 ns |
+| STREAM triad, 1 thread | 54 GB/s | 61 GB/s |
+| STREAM triad, 2 / 8 threads | 77 / 68 GB/s | 78 / 69 GB/s |
+| idle power (2 x 60 s) | 2.42 W, 2.23 W | 2.40 W, 2.46 W |
+
+The vote is dropped across suspend. Power under load was not measured. To
+turn it off: `sudo touch /etc/lenovo-slim3x/ddrvote-disabled` and reboot, or
+at run time `echo 0 | sudo tee /sys/module/slim3x_ddrvote/parameters/kbps`.
+The remaining gap to 110 ns is unexplained.
+
 ## Sleep
 
 Suspend and resume work. Drain is about 0.4 W (0.8 % per hour). The SoC

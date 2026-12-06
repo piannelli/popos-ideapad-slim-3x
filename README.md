@@ -42,6 +42,7 @@ card or a touch panel. Those are **untested** here; see
 | Fingerprint reader | works | including COSMIC login; fixed in this device tree |
 | Suspend / resume | works | drains about 0.4 W asleep (about 0.8 % per hour) |
 | Restart | works | needs `efi=noruntime` |
+| Memory speed | worked around | Linux leaves RAM latency at ~225 ns; a small module brings it to ~159 ns ([notes](docs/NOTES.md#memory-speed)) |
 | Hardware clock | partly | read-only counter; offset kept in a file |
 | Kernel updates | works | tested with one same-version kernel rebuild |
 | HDMI / USB-C audio | untested | playback devices appear; never heard on a screen with speakers |
@@ -131,7 +132,8 @@ And on the upstream Linux work for Snapdragon X laptops.
 
 ## Licence
 
-BSD-3-Clause for everything in this repository, see [LICENSE](LICENSE).
+BSD-3-Clause, see [LICENSE](LICENSE), except the kernel module in
+`rootfs/usr/src/slim3x-ddrvote-1.0/`, which is GPL-2.0 like the kernel.
 The built device tree includes Linux kernel device tree sources, which are
 dual-licensed GPL-2.0 / BSD-3-Clause. No Qualcomm or Lenovo firmware is
 distributed here.

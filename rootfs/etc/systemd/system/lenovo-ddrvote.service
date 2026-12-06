@@ -1,0 +1,14 @@
+[Unit]
+Description=Run memory at full speed (Lenovo Slim 3x)
+After=sysinit.target lenovo-late-drivers.service
+ConditionPathExists=!/etc/lenovo-slim3x/ddrvote-disabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The module returns "try again" until the interconnect drivers are up.
+ExecStart=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do modprobe slim3x_ddrvote && exit 0; sleep 3; done; exit 1'
+ExecStop=/sbin/modprobe -r slim3x_ddrvote
+
+[Install]
+WantedBy=multi-user.target

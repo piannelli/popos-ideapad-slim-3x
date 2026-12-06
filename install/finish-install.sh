@@ -140,7 +140,8 @@ cp "$E/EFI/grub/grubaa64.efi" "$E/EFI/BOOT/BOOTAA64.EFI"
 echo "== services"
 chroot "$R" systemctl enable lenovo-late-drivers.service lenovo-fp-check.service \
 	lenovo-rtc-restore.service lenovo-rtc-save.service lenovo-rtc-save.timer \
-	lenovo-kernel-good.service debondragon-fan.service 2>&1 | grep -v '^Created symlink' || true
+	lenovo-kernel-good.service debondragon-fan.service \
+	lenovo-fanmode.service lenovo-battery-check.service 2>&1 | grep -v '^Created symlink' || true
 # Keep linux-firmware updates from replacing the Wi-Fi firmware taken from Windows.
 if [ -f "$R/usr/lib/firmware/ath11k/WCN6855/hw2.1/board.bin" ]; then
 	for f in amss.bin m3.bin regdb.bin; do

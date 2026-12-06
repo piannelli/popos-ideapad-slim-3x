@@ -35,6 +35,7 @@ card or a touch panel. Those are **untested** here; see
 | Battery, charging, percentage | works | charges over USB-C, 36-53 W seen |
 | CPU frequency scaling | works | |
 | Fan | works | via the DebianOnDragon fan helper |
+| Performance modes | works | battery saving / standard / performance follow the Pop!_OS power profile ([notes](docs/NOTES.md#performance-modes)) |
 | NVMe, USB-A, USB-C data | works | |
 | USB-C DisplayPort | works | both plug orientations; fixed in this device tree |
 | USB-C charging through a monitor | works | |

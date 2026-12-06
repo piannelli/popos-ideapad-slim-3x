@@ -1,0 +1,110 @@
+#!/bin/sh
+# Lenovo "smart fan mode" (the Fn+Q modes) on the IdeaPad Slim 3 15Q8X10.
+#
+# Windows switches these through ACPI (\_SB.GZFD.WMAA): one byte written to
+# embedded-controller command 0x82 (I2C address 0x76 on the bus at
+# i2c@b94000). 0x11 = battery saving, 0x13 = standard, 0x15 = extreme
+# performance. The same command reads the current mode back.
+#
+#   lenovo-fanmode get                       print the current mode
+#   lenovo-fanmode quiet|balanced|performance   set a mode
+#   lenovo-fanmode follow                    set the mode that matches the
+#                                            current Pop!_OS power profile
+#   lenovo-fanmode watch                     follow, then keep following
+#                                            profile changes (service mode)
+#
+# A mode name in /etc/lenovo-slim3x/fanmode pins that mode: follow and
+# watch then apply it and ignore the power profile.
+set -u
+ADDR=0x76
+CMD=0x82
+PIN=/etc/lenovo-slim3x/fanmode
+
+die() { echo "lenovo-fanmode: $*" >&2; exit 1; }
+
+find_bus() {
+	for a in /sys/bus/i2c/devices/i2c-*; do
+		case "$(readlink -f "$a/of_node" 2>/dev/null)" in
+		*i2c@b94000) echo "${a##*/i2c-}"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+name_of() {
+	case "$1" in
+	0x11) echo quiet ;;
+	0x13) echo balanced ;;
+	0x15) echo performance ;;
+	*) echo "unknown ($1)" ;;
+	esac
+}
+
+code_of() {
+	case "$1" in
+	quiet) echo 0x11 ;;
+	balanced) echo 0x13 ;;
+	performance) echo 0x15 ;;
+	*) return 1 ;;
+	esac
+}
+
+read_mode() {
+	i2ctransfer -f -y "$BUS" "w1@$ADDR" "$CMD" r1 2>/dev/null
+}
+
+set_mode() {
+	want=$(code_of "$1") || die "unknown mode: $1"
+	[ "$(read_mode)" = "$want" ] && return 0
+	i2ctransfer -f -y "$BUS" "w2@$ADDR" "$CMD" "$want" >/dev/null 2>&1 || die "EC write failed"
+	sleep 0.3
+	got=$(read_mode)
+	[ "$got" = "$want" ] || die "EC did not take the mode (wanted $want, reads ${got:-nothing})"
+	echo "lenovo-fanmode: $1"
+}
+
+profile_mode() {
+	if [ -r "$PIN" ]; then
+		m=$(head -n1 "$PIN" | tr -d ' \t\r')
+		code_of "$m" >/dev/null 2>&1 && { echo "$m"; return 0; }
+		echo "lenovo-fanmode: ignoring bad mode in $PIN" >&2
+	fi
+	p=$(busctl --system call com.system76.PowerDaemon /com/system76/PowerDaemon \
+		com.system76.PowerDaemon GetProfile 2>/dev/null) || { echo balanced; return 0; }
+	case "$p" in
+	*Battery*) echo quiet ;;
+	*Performance*) echo performance ;;
+	*) echo balanced ;;
+	esac
+}
+
+command -v i2ctransfer >/dev/null || die "i2ctransfer missing: apt install i2c-tools"
+BUS=$(find_bus) || die "embedded controller bus (i2c@b94000) not found"
+
+case "${1:-get}" in
+get)
+	m=$(read_mode) || die "EC read failed"
+	name_of "$m"
+	;;
+quiet|balanced|performance)
+	set_mode "$1"
+	;;
+follow)
+	set_mode "$(profile_mode)"
+	;;
+watch)
+	set_mode "$(profile_mode)" || true
+	# One line per signal is enough to know that something changed.
+	busctl --system monitor --match \
+		"type='signal',interface='com.system76.PowerDaemon',member='PowerProfileSwitch'" 2>/dev/null |
+	while IFS= read -r line; do
+		case "$line" in
+		*PowerProfileSwitch*) sleep 0.5; set_mode "$(profile_mode)" || true ;;
+		esac
+	done
+	;;
+*)
+	echo "usage: lenovo-fanmode get|quiet|balanced|performance|follow|watch" >&2
+	exit 2
+	;;
+esac

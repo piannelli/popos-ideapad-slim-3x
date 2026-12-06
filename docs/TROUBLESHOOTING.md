@@ -20,6 +20,10 @@ from Windows are missing or were replaced; run
 `sudo tools/install-firmware.sh <firmware folder>` again and reboot.
 
 **Battery shows 0 %, or no battery at all.**
+If `cat /sys/class/power_supply/qcom-battmgr-bat/status` says "Resource
+temporarily unavailable", the battery service on the audio DSP did not
+start; `sudo systemctl start lenovo-battery-check` restarts the DSP.
+Otherwise:
 `upower` is missing (run `post-install.sh`), or the DSP firmware is missing.
 `cat /sys/class/power_supply/qcom-battmgr-bat/status` should print a state.
 

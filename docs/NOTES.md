@@ -90,6 +90,30 @@ Only a same-version kernel rebuild has been tested. A new kernel version
 may need device tree changes; if it does not boot, use the last known good
 entry.
 
+## Performance modes
+
+Lenovo's Windows app switches three modes through ACPI `\_SB.GZFD.WMAA`:
+one byte written to embedded-controller command `0x82` (SMBus write byte
+at I2C address 0x76): `0x11` battery saving, `0x13` standard, `0x15`
+extreme performance. The same command reads the mode back.
+`lenovo-fanmode` does the same, and `lenovo-fanmode.service` follows the
+Pop!_OS power profile (Battery Life / Balanced / High Performance).
+
+Measured: from a cool start, a 45-second all-core load ran at 2.96 GHz in
+all three modes with the same throughput and temperatures. Under Windows
+the ACPI method also moves the OS passive-cooling trip point (about 59 °C,
+67 °C and 72 °C); Linux does not use it, so on Linux the effect is limited
+to what the embedded controller does with the mode, presumably the fan
+curve. The fan speed read-back (command 0x22) returns 0 and could not be
+used to check.
+
+## Battery service at boot
+
+The battery and charger service runs on the audio DSP. Occasionally it does
+not come up at boot: every battery reading returns EAGAIN and the desktop
+shows 0 %. Restarting the DSP fixes it; `lenovo-battery-check.service`
+does that automatically.
+
 ## Memory speed
 
 The RAM is LPDDR5 at 8448 MT/s. Bandwidth is good out of the box (STREAM

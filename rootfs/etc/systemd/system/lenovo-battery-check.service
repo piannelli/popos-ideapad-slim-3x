@@ -1,0 +1,10 @@
+[Unit]
+Description=Make sure the battery service on the audio DSP is answering (Lenovo Slim 3x)
+After=lenovo-late-drivers.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lenovo-battery-check
+
+[Install]
+WantedBy=multi-user.target

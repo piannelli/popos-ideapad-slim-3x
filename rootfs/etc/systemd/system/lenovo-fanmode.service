@@ -1,0 +1,13 @@
+[Unit]
+Description=Lenovo fan mode follows the power profile (Lenovo Slim 3x)
+After=com.system76.PowerDaemon.service systemd-modules-load.service
+Wants=com.system76.PowerDaemon.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/lenovo-fanmode watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

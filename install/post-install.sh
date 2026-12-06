@@ -27,7 +27,8 @@ else
 	echo "note: dkms or kernel headers missing, memory-speed module not built (apt install dkms linux-headers-generic)"
 fi
 systemctl daemon-reload
-systemctl enable --now lenovo-fp-check.service lenovo-rtc-save.timer debondragon-fan.service
+systemctl enable --now lenovo-fp-check.service lenovo-rtc-save.timer debondragon-fan.service \
+	lenovo-fanmode.service lenovo-battery-check.service
 systemctl enable lenovo-late-drivers.service lenovo-rtc-restore.service \
 	lenovo-rtc-save.service lenovo-kernel-good.service
 /usr/local/sbin/lenovo-dtb-sync

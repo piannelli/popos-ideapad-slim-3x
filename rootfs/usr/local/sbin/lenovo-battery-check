@@ -1,0 +1,27 @@
+#!/bin/sh
+# The battery and charger service runs on the audio DSP (ADSP). Now and then
+# it does not come up at boot: the ADSP is "running", but every battery
+# reading returns EAGAIN and the desktop shows 0 %. Restarting the ADSP
+# brings the service back (seen 2026-12-06). Check once after boot.
+B=/sys/class/power_supply/qcom-battmgr-bat
+ok() { cat "$B/status" >/dev/null 2>&1; }
+adsp() {
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat "$r/name" 2>/dev/null)" = adsp ] && { echo "$r"; return 0; }
+	done
+	return 1
+}
+# Give the service time to start on a normal boot.
+i=0
+while ! ok && [ "$i" -lt 30 ]; do sleep 2; i=$((i + 1)); done
+ok && { echo "lenovo-battery-check: battery service up"; exit 0; }
+R=$(adsp) || { echo "lenovo-battery-check: no ADSP remoteproc" >&2; exit 0; }
+n=0
+while ! ok && [ "$n" -lt 2 ]; do
+	echo "lenovo-battery-check: battery service not answering, restarting the ADSP" >&2
+	echo stop > "$R/state" 2>/dev/null; sleep 2
+	echo start > "$R/state"; sleep 15
+	n=$((n + 1))
+done
+if ok; then echo "lenovo-battery-check: battery service up after $n ADSP restart(s)"; else echo "lenovo-battery-check: battery service still down" >&2; fi
+exit 0

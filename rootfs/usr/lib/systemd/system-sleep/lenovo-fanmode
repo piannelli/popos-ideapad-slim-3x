@@ -1,0 +1,5 @@
+#!/bin/sh
+# Re-apply the fan mode after resume, in case the embedded controller
+# went back to its default.
+[ "$1" = post ] && /usr/local/sbin/lenovo-fanmode follow >/dev/null 2>&1
+exit 0

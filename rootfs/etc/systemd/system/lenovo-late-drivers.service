@@ -1,0 +1,13 @@
+[Unit]
+Description=Load display and DSP drivers held back during early boot (Lenovo Slim 3x)
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=display-manager.service cosmic-greeter.service greetd.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lenovo-late-drivers
+
+[Install]
+WantedBy=sysinit.target

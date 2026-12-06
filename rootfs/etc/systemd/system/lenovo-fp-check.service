@@ -1,0 +1,11 @@
+[Unit]
+Description=Make sure the fingerprint reader enumerated (Lenovo Slim 3x)
+After=sysinit.target
+Before=display-manager.service cosmic-greeter.service fprintd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lenovo-fp-check
+
+[Install]
+WantedBy=multi-user.target

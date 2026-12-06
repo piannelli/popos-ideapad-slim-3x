@@ -1,0 +1,16 @@
+#!/bin/sh
+# At session start cosmic-comp can fail to light an external display that
+# was already attached ("switching CRTC directly" is rejected by the kernel:
+# it tries to move the plane the laptop panel is using). It then saves that
+# display as disabled. Enabling it once the session is up works, so retry
+# here, but only when this session actually logged that failure.
+sleep "${1:-3}"
+pid=$(pgrep -u "$(id -u)" -x cosmic-comp | tail -1)
+[ -n "$pid" ] || exit 0
+journalctl -b -q --no-pager "_PID=$pid" 2>/dev/null | grep -q "Failed to set new config" || exit 0
+for c in /sys/class/drm/card*-*; do
+	[ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+	[ "$(cat "$c/enabled" 2>/dev/null)" = disabled ] || continue
+	name=${c##*/}; name=${name#card*-}
+	cosmic-randr enable "$name" && echo "lenovo-display-retry: enabled $name"
+done

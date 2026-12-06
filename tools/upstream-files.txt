@@ -1,0 +1,8 @@
+etc/modprobe.d/debondragon-ec.conf
+usr/lib/systemd/system/debondragon-fan.service
+usr/local/sbin/debondragon-fan
+usr/share/alsa/ucm2/Qualcomm/x1e80100/DebOnDragon-IdeaPad-HiFi.conf
+usr/share/alsa/ucm2/conf.d/x1e80100/LENOVO-83N3-IdeaPadSlim315Q8X10-LNVNB161216.conf
+usr/share/alsa/ucm2/conf.d/x1e80100/X1E80100-LENOVO-IdeaPad-Slim3-1.conf
+usr/share/alsa/ucm2/conf.d/x1e80100/X1E80100-LENOVO-IdeaPad-Slim3-15Q8X10-SPK.conf
+usr/share/alsa/ucm2/conf.d/x1e80100/X1E80100-LENOVO-IdeaPad-Slim3-15Q8X10.conf

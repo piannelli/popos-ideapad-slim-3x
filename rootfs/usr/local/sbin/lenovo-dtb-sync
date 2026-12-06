@@ -1,0 +1,10 @@
+#!/bin/sh
+# Re-add the device tree to systemd-boot entries after kernelstub rewrites them.
+ESP=/boot/efi; SRC=/usr/local/share/lenovo-slim3x/slim3x.dtb
+[ -d "$ESP/loader/entries" ] || exit 0
+mkdir -p "$ESP/dtb"; cmp -s "$SRC" "$ESP/dtb/slim3x.dtb" || cp "$SRC" "$ESP/dtb/slim3x.dtb"
+for e in "$ESP"/loader/entries/*.conf; do
+	[ -f "$e" ] || continue
+	grep -q '^devicetree ' "$e" || printf 'devicetree /dtb/slim3x.dtb\n' >> "$e"
+done
+exit 0

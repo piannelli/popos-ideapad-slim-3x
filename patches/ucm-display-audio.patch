@@ -1,0 +1,72 @@
+--- a/DebOnDragon-IdeaPad-HiFi.conf
++++ b/DebOnDragon-IdeaPad-HiFi.conf
+@@ -162,3 +162,69 @@
+ 		CapturePCM "hw:${CardId},3"
+ 	}
+ }
++
++# Display audio (added for this laptop). The devices only appear when the
++# devicetree has the DisplayPort back-end links, which is what creates the
++# "DPn Jack" controls. DP0 is the USB-C port, DP2 the HDMI port. Both share
++# MultiMedia1 with the headphones, so they conflict with them.
++If.dp0 {
++	Condition {
++		Type ControlExists
++		Control "iface=CARD,name='DP0 Jack'"
++	}
++	True.SectionDevice."HDMI0" {
++		Comment "USB-C DisplayPort playback"
++
++		ConflictingDevice [
++			"Headphones"
++			"HDMI2"
++		]
++
++		EnableSequence [
++			cset "name='RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia1' 0"
++			cset "name='DISPLAY_PORT_RX_2 Audio Mixer MultiMedia1' 0"
++			cset "name='DISPLAY_PORT_RX_0 Audio Mixer MultiMedia1' 1"
++		]
++
++		DisableSequence [
++			cset "name='DISPLAY_PORT_RX_0 Audio Mixer MultiMedia1' 0"
++		]
++
++		Value {
++			PlaybackPriority 150
++			PlaybackPCM "hw:${CardId},0"
++			JackControl "DP0 Jack"
++		}
++	}
++}
++
++If.dp2 {
++	Condition {
++		Type ControlExists
++		Control "iface=CARD,name='DP2 Jack'"
++	}
++	True.SectionDevice."HDMI2" {
++		Comment "HDMI playback"
++
++		ConflictingDevice [
++			"Headphones"
++			"HDMI0"
++		]
++
++		EnableSequence [
++			cset "name='RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia1' 0"
++			cset "name='DISPLAY_PORT_RX_0 Audio Mixer MultiMedia1' 0"
++			cset "name='DISPLAY_PORT_RX_2 Audio Mixer MultiMedia1' 1"
++		]
++
++		DisableSequence [
++			cset "name='DISPLAY_PORT_RX_2 Audio Mixer MultiMedia1' 0"
++		]
++
++		Value {
++			PlaybackPriority 150
++			PlaybackPCM "hw:${CardId},0"
++			JackControl "DP2 Jack"
++		}
++	}
++}

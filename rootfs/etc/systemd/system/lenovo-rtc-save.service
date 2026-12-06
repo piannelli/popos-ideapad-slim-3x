@@ -1,0 +1,12 @@
+[Unit]
+Description=Save the RTC offset (Lenovo Slim 3x)
+After=time-sync.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lenovo-rtc save
+ExecStop=/usr/local/sbin/lenovo-rtc save
+
+[Install]
+WantedBy=multi-user.target

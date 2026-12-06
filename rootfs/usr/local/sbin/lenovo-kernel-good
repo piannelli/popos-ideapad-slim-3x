@@ -1,0 +1,23 @@
+#!/bin/sh
+# Keep a copy of the last kernel + initrd that booted successfully, for the
+# GRUB entry "Pop!_OS (last known good kernel)". Runs once the system is up.
+# Kernel updates overwrite vmlinuz.efi / initrd.img in place, and a rebuild
+# of the same kernel version leaves no older kernel to fall back on.
+set -eu
+ESP=/boot/efi
+dir=$(sed -n 's/^BOOT_IMAGE=\(\/EFI\/[^ ]*\)\/vmlinuz\.efi .*/\1/p' /proc/cmdline)
+# Only snapshot when this boot used the normal kernel path (not the good copy).
+[ -n "$dir" ] || { echo "not booted from vmlinuz.efi, nothing to do"; exit 0; }
+d="$ESP$dir"
+[ -f "$d/vmlinuz.efi" ] && [ -f "$d/initrd.img" ] || { echo "kernel files missing in $d" >&2; exit 1; }
+if cmp -s "$d/vmlinuz.efi" "$d/vmlinuz-good.efi" && cmp -s "$d/initrd.img" "$d/initrd-good.img"; then
+	exit 0
+fi
+# Copy to temporary names first so a power cut never leaves a half-written good copy.
+cp "$d/vmlinuz.efi" "$d/vmlinuz-good.new"
+cp "$d/initrd.img" "$d/initrd-good.new"
+sync
+mv "$d/vmlinuz-good.new" "$d/vmlinuz-good.efi"
+mv "$d/initrd-good.new" "$d/initrd-good.img"
+sync
+echo "saved $(uname -r) as last known good kernel"

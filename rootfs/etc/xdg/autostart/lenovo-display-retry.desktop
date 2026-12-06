@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Retry external display (Lenovo Slim 3x)
+Exec=/usr/local/bin/lenovo-display-retry
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

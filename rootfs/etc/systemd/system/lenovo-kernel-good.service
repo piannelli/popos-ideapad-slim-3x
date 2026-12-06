@@ -1,0 +1,12 @@
+[Unit]
+Description=Save the booted kernel as last known good
+After=multi-user.target display-manager.service
+ConditionPathIsMountPoint=/boot/efi
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 60
+ExecStart=/usr/local/sbin/lenovo-kernel-good
+
+[Install]
+WantedBy=graphical.target

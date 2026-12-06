@@ -1,0 +1,6 @@
+[Unit]
+Description=Save the RTC offset now (Lenovo Slim 3x)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lenovo-rtc save

@@ -1,0 +1,10 @@
+[Unit]
+Description=Save the RTC offset periodically (Lenovo Slim 3x)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+Unit=lenovo-rtc-saver.service
+
+[Install]
+WantedBy=timers.target

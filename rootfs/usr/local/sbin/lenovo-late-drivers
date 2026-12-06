@@ -1,0 +1,7 @@
+#!/bin/sh
+# Load drivers that are kept out of the early-boot stage (see rd.driver.blacklist).
+rm -f /run/modprobe.d/initramfsblacklist.conf
+modprobe -a qcom_q6v5_pas scmi_perf_domain scmi_cpufreq
+# "safe graphics" boot entry asks for no display driver
+if grep -q "modprobe.blacklist=[^ ]*msm" /proc/cmdline; then exit 0; fi
+modprobe -a leds_qcom_lpg pwm_bl panel_edp msm

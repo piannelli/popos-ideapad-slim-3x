@@ -1,0 +1,38 @@
+#!/bin/sh
+# The PMIC RTC on this laptop cannot be set. It only counts seconds. Keep
+# the difference between real time and that counter in a file, and use it
+# to set the clock at boot before the network is up.
+set -u
+RTC=/sys/class/rtc/rtc0/since_epoch
+STATE=/var/lib/lenovo-slim3x/rtc-offset
+
+wait_rtc() {
+	modprobe rtc_pm8xxx 2>/dev/null || true
+	i=0
+	while [ ! -r "$RTC" ] && [ "$i" -lt 30 ]; do sleep 0.2; i=$((i + 1)); done
+	[ -r "$RTC" ]
+}
+
+case "${1:-}" in
+restore)
+	wait_rtc || { echo "lenovo-rtc: no RTC device" >&2; exit 0; }
+	[ -r "$STATE" ] || { echo "lenovo-rtc: no saved offset yet"; exit 0; }
+	off=$(cat "$STATE")
+	case "$off" in ''|*[!0-9-]*) echo "lenovo-rtc: bad offset file" >&2; exit 0 ;; esac
+	want=$(( $(cat "$RTC") + off ))
+	now=$(date +%s)
+	# Only ever move the clock forward: a later NTP sync corrects the rest.
+	if [ "$want" -gt "$now" ]; then
+		date -u -s "@$want" >/dev/null && echo "lenovo-rtc: clock set from RTC (+$((want - now)) s)"
+	fi
+	;;
+save)
+	[ -r "$RTC" ] || exit 0
+	# Store only a clock that NTP has confirmed.
+	[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] || exit 0
+	mkdir -p "$(dirname "$STATE")"
+	echo $(( $(date +%s) - $(cat "$RTC") )) > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+	;;
+*)
+	echo "usage: lenovo-rtc restore|save" >&2; exit 2 ;;
+esac

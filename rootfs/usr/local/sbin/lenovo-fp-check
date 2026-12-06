@@ -1,0 +1,16 @@
+#!/bin/sh
+# The Elan fingerprint reader (04f3:0c98) sometimes fails to enumerate on
+# its internal USB controller (a800000.usb) at boot. Restarting that
+# controller brings it back. Nothing else is attached to it.
+D=/sys/bus/platform/drivers/dwc3-qcom
+present() { grep -qs "^0c98$" /sys/bus/usb/devices/*/idProduct; }
+n=0
+while ! present && [ "$n" -lt 3 ]; do
+	[ -e "$D/a800000.usb" ] && echo a800000.usb > "$D/unbind"
+	sleep 2
+	echo a800000.usb > "$D/bind" 2>/dev/null
+	sleep 5
+	n=$((n + 1))
+done
+if present; then echo "lenovo-fp-check: reader present after $n restart(s)"; else echo "lenovo-fp-check: reader still missing" >&2; fi
+exit 0

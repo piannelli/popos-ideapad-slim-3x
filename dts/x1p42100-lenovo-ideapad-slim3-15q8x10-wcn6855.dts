@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Lenovo IdeaPad Slim 3 15Q8X10 (83N3), FastConnect 6900 variant.
+ *
+ * Same board as x1p42100-lenovo-ideapad-slim3-15q8x10.dts, but fitted with
+ * a WCN6855 (Wi-Fi 6E, PCI 17cb:1103, subsystem 17aa:e12a) instead of the
+ * WCN7850. The DSDT is shared by both variants, so the enable GPIOs
+ * (TLMM 116 BT, 117 WLAN) and the 3.3 V switch (TLMM 214) are unchanged.
+ * Nodes follow x1p42100-asus-zenbook-a14.dtsi, which has the same chip on
+ * the same pins.
+ *
+ * No qcom,calibration-variant is set: upstream ath11k board data has no
+ * entry for this laptop (Windows variant "LE_S390"), so the board file
+ * from the Windows driver is installed as board.bin instead.
+ *
+ * This file also carries everything else found on a real unit: internal
+ * microphones, fingerprint reader, USB-C DisplayPort in both plug
+ * orientations, display audio links and the hardware clock. Each block
+ * below says what the evidence was.
+ */
+
+/dts-v1/;
+
+#include "x1p42100-lenovo-ideapad-slim3-15q8x10.dtsi"
+
+/ {
+	/delete-node/ wcn7850-pmu;
+
+	wcn6855-pmu {
+		compatible = "qcom,wcn6855-pmu";
+
+		vddaon-supply = <&vreg_wcn_0p95>;
+		vddio-supply = <&vreg_wcn_1p9>;
+		vddpcie1p3-supply = <&vreg_wcn_1p9>;
+		vddpcie1p9-supply = <&vreg_wcn_1p9>;
+		vddpmu-supply = <&vreg_wcn_0p95>;
+		vddpmucx-supply = <&vreg_wcn_0p95>;
+		vddpmumx-supply = <&vreg_wcn_0p95>;
+		vddrfa0p95-supply = <&vreg_wcn_0p95>;
+		vddrfa1p3-supply = <&vreg_wcn_1p9>;
+		vddrfa1p9-supply = <&vreg_wcn_1p9>;
+
+		bt-enable-gpios = <&tlmm 116 GPIO_ACTIVE_HIGH>;
+		wlan-enable-gpios = <&tlmm 117 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-0 = <&wcn_wlan_bt_en>;
+		pinctrl-names = "default";
+
+		regulators {
+			vreg_pmu_rfa_cmn_0p8: ldo0 {
+				regulator-name = "vreg_pmu_rfa_cmn_0p8";
+			};
+
+			vreg_pmu_aon_0p8: ldo1 {
+				regulator-name = "vreg_pmu_aon_0p8";
+			};
+
+			vreg_pmu_wlcx_0p8: ldo2 {
+				regulator-name = "vreg_pmu_wlcx_0p8";
+			};
+
+			vreg_pmu_wlmx_0p8: ldo3 {
+				regulator-name = "vreg_pmu_wlmx_0p8";
+			};
+
+			vreg_pmu_btcmx_0p8: ldo4 {
+				regulator-name = "vreg_pmu_btcmx_0p8";
+			};
+
+			vreg_pmu_pcie_1p8: ldo5 {
+				regulator-name = "vreg_pmu_pcie_1p8";
+			};
+
+			vreg_pmu_pcie_0p9: ldo6 {
+				regulator-name = "vreg_pmu_pcie_0p9";
+			};
+
+			vreg_pmu_rfa_0p8: ldo7 {
+				regulator-name = "vreg_pmu_rfa_0p8";
+			};
+
+			vreg_pmu_rfa_1p2: ldo8 {
+				regulator-name = "vreg_pmu_rfa_1p2";
+			};
+
+			vreg_pmu_rfa_1p7: ldo9 {
+				regulator-name = "vreg_pmu_rfa_1p7";
+			};
+		};
+	};
+};
+
+&pcie4_port0 {
+	/delete-node/ wifi@0;
+
+	wifi@0 {
+		compatible = "pci17cb,1103";
+		reg = <0x10000 0x0 0x0 0x0 0x0>;
+
+		vddaon-supply = <&vreg_pmu_aon_0p8>;
+		vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
+		vddpcie1p8-supply = <&vreg_pmu_pcie_1p8>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p8-supply = <&vreg_pmu_rfa_1p7>;
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn_0p8>;
+		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
+		vddwlmx-supply = <&vreg_pmu_wlmx_0p8>;
+	};
+};
+
+&uart14 {
+	/delete-node/ bluetooth;
+
+	bluetooth {
+		compatible = "qcom,wcn6855-bt";
+
+		vddaon-supply = <&vreg_pmu_aon_0p8>;
+		vddbtcmx-supply = <&vreg_pmu_btcmx_0p8>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn_0p8>;
+		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
+		vddwlmx-supply = <&vreg_pmu_wlmx_0p8>;
+
+		max-speed = <3000000>;
+	};
+};
+
+/*
+ * Internal microphones: the two DMICs are powered from PM8550B LDO1
+ * (the VA macro's "vdd-micb" supply), not only from the codec's mic-bias
+ * pins. Windows sets ExternalMicBiasNeeded=1 and votes LDO1_B for the codec
+ * driver. Without this route the supply stays off and capture is silent.
+ */
+&{/sound} {
+	audio-routing = "SpkrLeft IN", "WSA WSA_SPK1 OUT",
+			"SpkrRight IN", "WSA WSA_SPK2 OUT",
+			"IN1_HPHL", "HPHL_OUT",
+			"IN2_HPHR", "HPHR_OUT",
+			"AMIC2", "MIC BIAS2",
+			"VA DMIC0", "MIC BIAS3",
+			"VA DMIC1", "MIC BIAS3",
+			"VA DMIC0", "VA MIC BIAS1",
+			"VA DMIC1", "VA MIC BIAS1",
+			"VA DMIC0", "vdd-micb",
+			"VA DMIC1", "vdd-micb",
+			"TX SWR_INPUT1", "ADC2_OUTPUT";
+};
+
+/*
+ * Fingerprint reader (Elan, USB 04f3:0c98) on usb_1_ss1 (0xa800000).
+ *
+ * ACPI describes \_SB.USB1 at 0xa800000 as a plain host controller and votes
+ * LDO14_B (3.0 V) and LDO3_D (1.8 V) for it: the supplies of the eUSB2
+ * repeater inside the second smb2360. No PMIC answers at SPMI SID 0xa on
+ * this laptop, but one does at 0xb, so use that PMIC's repeater with the
+ * supplies Windows votes. Verified: the reader enumerates and enrols.
+ */
+&smb2360_2_eusb2_repeater {
+	vdd18-supply = <&vreg_l3d_1p8>;
+	vdd3-supply = <&vreg_l14b_3p0>;
+};
+
+&usb_1_ss1_hsphy {
+	phys = <&smb2360_2_eusb2_repeater>;
+};
+
+/*
+ * DisplayPort alt mode on the single USB-C port.
+ *
+ * The CRD routes each USB-C port through a PS8830 retimer. None answers on
+ * this laptop (ps883x probe: no ACK at 0x08) and Windows lists no retimer
+ * device: connect the connector's SuperSpeed port straight to the QMP combo
+ * PHY (which does orientation and USB/DP muxing itself) and enable the
+ * first DP controller. The second connector and its retimer describe a port
+ * that does not exist; usb_1_ss1 only carries the fingerprint reader.
+ * Verified with a USB-C monitor.
+ */
+/ {
+	pmic-glink {
+		connector@0 {
+			ports {
+				port@1 {
+					endpoint {
+						remote-endpoint = <&usb_1_ss0_qmpphy_out>;
+					};
+				};
+
+				/delete-node/ port@2;
+			};
+		};
+
+		/delete-node/ connector@1;
+	};
+};
+
+&i2c3 {
+	/delete-node/ typec-mux@8;
+};
+
+&i2c7 {
+	/delete-node/ typec-mux@8;
+};
+
+&usb_1_ss0_qmpphy_out {
+	remote-endpoint = <&pmic_glink_ss0_ss_in>;
+};
+
+&usb_1_ss1_dwc3_hs {
+	/delete-property/ remote-endpoint;
+};
+
+&usb_1_ss1_qmpphy_out {
+	/delete-property/ remote-endpoint;
+};
+
+&mdss_dp0 {
+	status = "okay";
+};
+
+/*
+ * Audio over the HDMI port (mdss_dp2 behind the DP-to-HDMI bridge) and over
+ * USB-C DisplayPort (mdss_dp0). The AudioReach topology already has
+ * DISPLAY_PORT_RX_0..2 mixers on MultiMedia1/2; only the back-end links
+ * were missing from the card. The playback devices appear; NOT yet heard
+ * on a screen with speakers.
+ */
+&mdss_dp2 {
+	#sound-dai-cells = <0>;
+	sound-name-prefix = "DisplayPort2";
+};
+
+&{/sound} {
+	displayport-0-dai-link {
+		link-name = "DisplayPort0 Playback";
+
+		codec {
+			sound-dai = <&mdss_dp0>;
+		};
+
+		cpu {
+			sound-dai = <&q6apmbedai DISPLAY_PORT_RX_0>;
+		};
+
+		platform {
+			sound-dai = <&q6apm>;
+		};
+	};
+
+	displayport-2-dai-link {
+		link-name = "DisplayPort2 Playback";
+
+		codec {
+			sound-dai = <&mdss_dp2>;
+		};
+
+		cpu {
+			sound-dai = <&q6apmbedai DISPLAY_PORT_RX_2>;
+		};
+
+		platform {
+			sound-dai = <&q6apm>;
+		};
+	};
+};
+
+/*
+ * SBU (DP AUX) orientation switch for the USB-C port.
+ *
+ * Found on hardware: with TLMM 167 held high, DisplayPort works with the
+ * plug reversed; TLMM 168 high does not help. So 167 is the mux select and
+ * 168 its active-low output enable (ACPI \_SB.UCS0 lists 168, 167, 166 as
+ * output-only pins for this port). Verified in both orientations.
+ */
+/ {
+	usb-1-ss0-sbu-mux {
+		compatible = "onnn,fsusb42", "gpio-sbu-mux";
+
+		enable-gpios = <&tlmm 168 GPIO_ACTIVE_LOW>;
+		select-gpios = <&tlmm 167 GPIO_ACTIVE_HIGH>;
+
+		pinctrl-0 = <&usb_1_ss0_sbu_default>;
+		pinctrl-names = "default";
+
+		mode-switch;
+		orientation-switch;
+
+		port {
+			usb_1_ss0_sbu_mux: endpoint {
+				remote-endpoint = <&pmic_glink_ss0_sbu>;
+			};
+		};
+	};
+
+	pmic-glink {
+		connector@0 {
+			ports {
+				port@2 {
+					reg = <2>;
+
+					pmic_glink_ss0_sbu: endpoint {
+						remote-endpoint = <&usb_1_ss0_sbu_mux>;
+					};
+				};
+			};
+		};
+	};
+};
+
+&tlmm {
+	usb_1_ss0_sbu_default: usb-1-ss0-sbu-state {
+		oe-n-pins {
+			pins = "gpio168";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <2>;
+		};
+
+		sel-pins {
+			pins = "gpio167";
+			function = "gpio";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+};
+
+/*
+ * RTC: the PMIC clock is read-only and its offset is normally kept in a
+ * UEFI variable ("qcom,uefi-rtc-info"). UEFI variables are not reachable
+ * on this laptop (qseecom: untested machine), so the driver deferred
+ * forever and there was no RTC at all. Drop the property: the RTC then
+ * registers as a read-only counter, and userspace (lenovo-rtc) keeps the
+ * offset in a file.
+ */
+&pmk8550_rtc {
+	/delete-property/ qcom,uefi-rtc-info;
+};

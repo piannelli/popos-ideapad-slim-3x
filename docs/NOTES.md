@@ -1,0 +1,116 @@
+# Hardware notes
+
+What was found on a real 83N3, and why each piece of this project exists.
+The evidence came from the Windows ACPI tables and driver files of the same
+unit, and from tests on the hardware.
+
+## Device tree changes
+
+The base tree (`x1p42100-lenovo-ideapad-slim3-15q8x10.dtsi`, from
+DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
+`x1p42100-lenovo-ideapad-slim3-15q8x10-wcn6855.dts` adds:
+
+| Change | Effect | Evidence |
+|---|---|---|
+| WCN6855 PMU, Wi-Fi and Bluetooth nodes instead of WCN7850 | Wi-Fi, Bluetooth | PCI ID 17cb:1103; same pins as the ASUS Zenbook A14 tree (TLMM 116 BT enable, 117 WLAN enable) |
+| Audio route `"VA DMIC0/1" -> "vdd-micb"` | internal microphones | Windows sets `ExternalMicBiasNeeded=1` and votes PM8550B LDO1 for the codec; without the route the supply stays off and capture is silent |
+| `usb_1_ss1` high-speed PHY uses the eUSB2 repeater of the smb2360 at SPMI SID 0xb, with `vdd3` = L14B and `vdd18` = L3D | fingerprint reader | ACPI describes USB1 at 0xa800000 as a host controller voting LDO14_B and LDO3_D; no PMIC answers at SID 0xa, one does at 0xb |
+| No PS8830 retimers; USB-C connector wired straight to the QMP combo PHY; `mdss_dp0` enabled; second connector removed | USB-C DisplayPort | no device answers at I2C 0x08; Windows lists no retimer; the laptop has one USB-C port |
+| `gpio-sbu-mux` with select = TLMM 167, enable = TLMM 168 (active low) | DisplayPort with the plug either way up | with TLMM 167 driven high the reversed plug works; ACPI `UCS0` lists 168, 167, 166 as outputs for this port |
+| DAI links for DisplayPort 0 and 2 | HDMI / USB-C audio devices | the AudioReach topology already has the mixers; not yet heard |
+| `qcom,uefi-rtc-info` removed from the PMIC RTC | hardware clock registers | the offset is normally in a UEFI variable, which is unreachable here, so the driver deferred forever |
+
+## Services
+
+- **`lenovo-late-drivers`** with `rd.driver.blacklist=msm,qcom_q6v5_pas`.
+  If the display and DSP drivers start inside the initramfs, the disk
+  passphrase prompt goes black and the DSP firmware is not found. They are
+  kept out of early boot and loaded right after the root filesystem is
+  mounted. dracut's `rd.driver.blacklist` keeps working after early boot
+  (through `/run/modprobe.d/initramfsblacklist.conf`), so the service
+  removes that file first. It also loads `scmi_perf_domain` and
+  `scmi_cpufreq`, which gives CPU frequency scaling.
+- **`lenovo-rtc`**. The PMIC clock cannot be set; it only counts seconds.
+  The service stores the difference to real time (once NTP has confirmed
+  it) in `/var/lib/lenovo-slim3x/rtc-offset` and applies it at boot, only
+  ever moving the clock forward. A forced power-off resets the counter;
+  the next boot then has the wrong time until the network is up.
+- **`lenovo-fp-check`**. The fingerprint reader sometimes does not
+  enumerate at boot. Unbinding and rebinding its USB controller
+  (`a800000.usb`, which carries nothing else) brings it back. Root cause
+  unknown.
+- **`lenovo-display-retry`**. With an external display attached at login,
+  COSMIC's compositor tries to move the plane the laptop panel is using to
+  the other display, the kernel rejects it (`switching CRTC directly`), and
+  COSMIC then saves the display as disabled. The helper re-enables it a few
+  seconds into the session, only when that failure was logged.
+- **`lenovo-kernel-good`**. See kernel updates below.
+- **`debondragon-fan`** (from DebianOnDragon). Reports the SoC temperature
+  to the embedded controller (I2C address 0x76, register 0x20), which is
+  how Windows drives the fan. The `qcom_hamoa_ec` kernel driver must stay
+  blacklisted: it speaks the reference board's protocol and writes
+  registers that mean something else on this laptop.
+
+## Boot
+
+- **No UEFI variables.** The firmware gives Linux no access to them, so
+  nothing can register a boot entry (`efibootmgr` fails, the Pop!_OS
+  installer stops at the bootloader step). Everything boots through the
+  fallback path `EFI/BOOT/BOOTAA64.EFI`.
+- **GRUB instead of systemd-boot.** Booted through systemd-boot the laptop
+  reboots after a few seconds (cause unknown). A standalone GRUB with a
+  static menu is installed as the fallback loader and loads the device
+  tree.
+- **`efi=noruntime`.** Without it, Restart hangs at a blinking cursor: the
+  kernel asks the firmware to reset and it never returns.
+- **No `clk_ignore_unused pd_ignore_unused regulator_ignore_unused`.**
+  Guides for Snapdragon X laptops usually add these. The laptop boots and
+  works without them, and sleep drain dropped from about 1 W to about
+  0.4 W. One menu entry keeps them as a fallback, and the installer image
+  still uses them.
+
+## Kernel updates
+
+Pop!_OS's own hooks work. `kernelstub` prints an `efibootmgr` traceback but
+still copies the new kernel and initramfs over `vmlinuz.efi` and
+`initrd.img` on the boot partition, which are the fixed paths the GRUB menu
+loads. `lenovo-dtb-sync` re-adds the device tree line to the systemd-boot
+entries that `kernelstub` rewrites.
+
+Because a rebuild of the same kernel version overwrites the only copy,
+`lenovo-kernel-good` copies each kernel that reaches the desktop to
+`vmlinuz-good.efi` / `initrd-good.img`, and a menu entry boots that copy.
+
+The initramfs is built with `hostonly="no"` so that it always contains the
+Qualcomm storage and clock drivers.
+
+Only a same-version kernel rebuild has been tested. A new kernel version
+may need device tree changes; if it does not boot, use the last known good
+entry.
+
+## Sleep
+
+Suspend and resume work. Drain is about 0.4 W (0.8 % per hour). The SoC
+never reaches its deepest sleep state: `aosd` and `cxsd` in
+`/sys/kernel/debug/qcom_stats/` stay at a count of zero. That is the
+remaining drain to chase.
+
+## Power off
+
+Open. After Power off the laptop goes dark and starts again about one
+second later. Things tried without effect: `efi=noruntime` (this fixed
+Restart only), and writing the embedded controller's modern-standby
+(register 0x23) and enable (0x35) notices before shutdown. Suspects are the
+embedded controller and the PMIC power-on configuration. A newer BIOS than
+RVCN26WW exists and has not been tried.
+
+## Embedded controller
+
+On Linux I2C bus 5, address 0x76. Registers seen in the ACPI tables:
+0x20 temperature report, 0x23 modern-standby status, 0x35 enable/disable.
+
+## Things to avoid
+
+- Do not read the files under `/sys/kernel/debug/dri/*/DP-1/` on kernel
+  7.2: `msm_dp_test_active_show` crashes.
+- Do not enable `qcom_hamoa_ec`.

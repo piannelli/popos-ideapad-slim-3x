@@ -1,0 +1,13 @@
+[Unit]
+Description=Set the clock from the read-only PMIC RTC plus saved offset (Lenovo Slim 3x)
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=time-set.target systemd-timesyncd.service sysinit.target
+Wants=time-set.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lenovo-rtc restore
+
+[Install]
+WantedBy=sysinit.target

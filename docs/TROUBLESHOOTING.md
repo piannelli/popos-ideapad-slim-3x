@@ -32,7 +32,13 @@ The DSP firmware or the audio profile is missing. Check
 `dmesg | grep -i -e remoteproc -e q6`.
 
 **Fan never runs.**
-`systemctl status debondragon-fan`. It needs `i2c-tools`.
+The fan only starts at 55 °C (50 °C in performance mode).
+`lenovo-fanctl status` shows the temperature and fan speed;
+`systemctl status lenovo-fanctl`. It needs `i2c-tools`.
+
+**The CPU is suddenly much slower.**
+Reboot. This happened once after experiments that sent made-up
+temperatures to the embedded controller.
 
 **Fingerprint reader not found.**
 `lsusb | grep 04f3:0c98`. If it is absent, run

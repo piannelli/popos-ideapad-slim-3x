@@ -1,0 +1,13 @@
+[Unit]
+Description=Fan control from SoC temperature (Lenovo Slim 3x)
+After=debondragon-fan.service systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/lenovo-fanctl run
+ExecStopPost=/usr/local/sbin/lenovo-fanctl off
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

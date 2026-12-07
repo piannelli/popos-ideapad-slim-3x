@@ -1,0 +1,118 @@
+#!/bin/sh
+# Fan control for the Lenovo IdeaPad Slim 3 15Q8X10 (83N3).
+#
+# The embedded controller (I2C 0x76) never starts the fan by itself under
+# Linux: it accepts temperature reports and fan curves but leaves fan 1 at
+# 0 rpm even at 75 °C. Its "fan debug mode" (command 0x30, the interface
+# Qualcomm's qcom-hamoa-ec driver uses) does drive the fan. This service
+# reads the SoC temperature once a second and sets fan 1's PWM from a curve.
+# The curve depends on the performance mode (EC command 0x82, see
+# lenovo-fanmode). On exit, and before suspend, debug mode is switched off
+# so the controller is back in charge.
+#
+#   lenovo-fanctl run      control loop (service)
+#   lenovo-fanctl off      hand the fan back to the controller
+#   lenovo-fanctl status   temperature, mode, fan speed
+set -u
+ADDR=0x76
+STATE=/run/lenovo-fanctl
+
+die() { echo "lenovo-fanctl: $*" >&2; exit 1; }
+
+find_bus() {
+	for a in /sys/bus/i2c/devices/i2c-*; do
+		case "$(readlink -f "$a/of_node" 2>/dev/null)" in
+		*i2c@b94000) echo "${a##*/i2c-}"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# Hottest CPU/GPU zone in whole °C.
+soc_temp() {
+	max=0
+	for z in /sys/class/thermal/thermal_zone*; do
+		case "$(cat "$z/type" 2>/dev/null)" in
+		*cpu*|*gpu*|*cpuss*) t=$(cat "$z/temp" 2>/dev/null) || continue
+			[ "$t" -gt "$max" ] && max=$t ;;
+		esac
+	done
+	echo $((max / 1000))
+}
+
+release() { i2ctransfer -f -y "$BUS" "w7@$ADDR" 0x30 0x01 0x04 0x00 0x00 0x00 0x00 >/dev/null 2>&1; }
+
+set_pwm() { # set_pwm <0-255>; 0 hands the fan back to the controller
+	[ "$1" -gt 0 ] || { release; return; }
+	i2ctransfer -f -y "$BUS" "w7@$ADDR" 0x30 0x01 0x04 0x07 0x00 0x00 "$1" >/dev/null 2>&1
+}
+
+rpm() {
+	set -- $(i2ctransfer -f -y "$BUS" "w2@$ADDR" 0x22 0x01 r3 2>/dev/null)
+	[ $# -eq 3 ] && echo $(( ($3 << 8) | $2 )) || echo "?"
+}
+
+mode() { i2ctransfer -f -y "$BUS" "w1@$ADDR" 0x82 r1 2>/dev/null; }
+
+# Curve: temperature (°C) -> PWM, per mode. Battery saving runs 5 °C later
+# and caps at 180; performance starts 5 °C earlier.
+curve() { # curve <temp> <mode>
+	t=$1
+	case "$2" in
+	0x11) t=$((t - 5)) ;;
+	0x15) t=$((t + 5)) ;;
+	esac
+	if   [ "$t" -ge 85 ]; then p=255
+	elif [ "$t" -ge 80 ]; then p=220
+	elif [ "$t" -ge 75 ]; then p=180
+	elif [ "$t" -ge 70 ]; then p=150
+	elif [ "$t" -ge 65 ]; then p=120
+	elif [ "$t" -ge 60 ]; then p=95
+	elif [ "$t" -ge 55 ]; then p=75
+	else p=0
+	fi
+	[ "$2" = 0x11 ] && [ "$p" -gt 180 ] && p=180
+	echo "$p"
+}
+
+command -v i2ctransfer >/dev/null || die "i2ctransfer missing: apt install i2c-tools"
+BUS=$(find_bus) || die "embedded controller bus (i2c@b94000) not found"
+
+case "${1:-status}" in
+run)
+	trap 'release; rm -f "$STATE"; exit 0' INT TERM
+	m=$(mode); pwm=-1; tick=0; on_at=0
+	while :; do
+		t=$(soc_temp)
+		[ $((tick % 10)) -eq 0 ] && m=$(mode)
+		want=$(curve "$t" "$m")
+		# Hysteresis: once running, keep the lowest step until 4 °C below
+		# the start point, and only step down after 30 s at the new level.
+		if [ "$want" -eq 0 ] && [ "$pwm" -gt 0 ] && [ "$(curve $((t + 4)) "$m")" -gt 0 ]; then
+			want=75
+		fi
+		if [ "$want" -lt "$pwm" ] && [ $((tick - on_at)) -lt 30 ]; then
+			want=$pwm
+		fi
+		if [ "$want" -ne "$pwm" ]; then
+			set_pwm "$want" && { pwm=$want; on_at=$tick; }
+		elif [ "$pwm" -gt 0 ] && [ $((tick % 30)) -eq 0 ]; then
+			set_pwm "$pwm"   # refresh, in case the controller reset
+		fi
+		echo "temp=$t mode=$m pwm=$pwm" > "$STATE"
+		tick=$((tick + 1))
+		sleep 1
+	done
+	;;
+off)
+	release && echo "lenovo-fanctl: fan handed back to the controller"
+	;;
+status)
+	echo "soc temperature: $(soc_temp) °C"
+	echo "performance mode: $(mode)"
+	echo "fan 1: $(rpm) rpm"
+	[ -r "$STATE" ] && echo "service: $(cat "$STATE")" || echo "service: not running"
+	;;
+*)
+	echo "usage: lenovo-fanctl run|off|status" >&2; exit 2 ;;
+esac

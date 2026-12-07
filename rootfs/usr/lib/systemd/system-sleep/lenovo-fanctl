@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stop fan control before suspend (the fan goes back to the controller) and
+# start it again after resume.
+case "$1" in
+pre)  systemctl stop lenovo-fanctl.service ;;
+post) systemctl start lenovo-fanctl.service ;;
+esac
+exit 0

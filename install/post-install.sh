@@ -28,7 +28,7 @@ else
 fi
 systemctl daemon-reload
 systemctl enable --now lenovo-fp-check.service lenovo-rtc-save.timer debondragon-fan.service \
-	lenovo-fanmode.service lenovo-battery-check.service
+	lenovo-fanmode.service lenovo-battery-check.service lenovo-fanctl.service
 systemctl enable lenovo-late-drivers.service lenovo-rtc-restore.service \
 	lenovo-rtc-save.service lenovo-kernel-good.service
 /usr/local/sbin/lenovo-dtb-sync

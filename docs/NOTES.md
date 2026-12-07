@@ -52,6 +52,7 @@ DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
   how Windows drives the fan. The `qcom_hamoa_ec` kernel driver must stay
   blacklisted: it speaks the reference board's protocol and writes
   registers that mean something else on this laptop.
+- **`lenovo-fanctl`**. Drives the fan; see Fan below.
 
 ## Boot
 
@@ -103,9 +104,42 @@ Measured: from a cool start, a 45-second all-core load ran at 2.96 GHz in
 all three modes with the same throughput and temperatures. Under Windows
 the ACPI method also moves the OS passive-cooling trip point (about 59 °C,
 67 °C and 72 °C); Linux does not use it, so on Linux the effect is limited
-to what the embedded controller does with the mode, presumably the fan
-curve. The fan speed read-back (command 0x22) returns 0 and could not be
-used to check.
+to what the embedded controller does with the mode. Under Linux the
+controller does not run the fan in any mode; see Fan.
+
+## Fan
+
+The embedded controller accepts temperature reports (command 0x20, sent by
+`debondragon-fan`) but under Linux it never starts the fan by itself, even
+at 75 °C. Its fan debug mode does drive the fan. This is command 0x30, the
+interface Qualcomm's `qcom_hamoa_ec` driver uses:
+`[0x30, fan, 0x04, flags, 0, 0, pwm]` written to I2C address 0x76, where
+flags `0x07` means debug mode on with a fixed PWM and `0x00` hands the fan
+back to the controller. Fan speed reads back with command 0x22 followed by
+the fan number (`i2ctransfer -y <bus> w2@0x76 0x22 0x01 r3` returns
+`0x02, low, high` in rpm).
+
+`lenovo-fanctl.service` reads the hottest CPU/GPU thermal zone every second
+and sets the PWM from a curve:
+
+| SoC temperature | under 55 °C | 55 | 60 | 65 | 70 | 75 | 80 | 85 °C and up |
+|---|---|---|---|---|---|---|---|---|
+| PWM (0-255) | off | 75 | 95 | 120 | 150 | 180 | 220 | 255 |
+
+In performance mode the curve starts 5 °C earlier; in battery-saving mode
+it starts 5 °C later and stops at 180. Once on, the fan keeps running
+until the temperature is 4 °C below the starting point, and it steps down
+only after 30 seconds at a level. The service stops before suspend (the
+fan goes back to the controller) and starts again after resume.
+`lenovo-fanctl status` shows temperature, mode and fan speed.
+
+Measured: PWM 75 runs the fan at about 1,500-1,580 rpm, PWM 128 at about
+2,400 rpm. Under a 3-minute all-core load the fan started at 55 °C and the
+chip fell back to 51 °C.
+
+Do not send made-up temperatures to the controller (command 0x20) for
+testing: after a few such reports the CPU ran at a quarter of its normal
+speed until the next reboot.
 
 ## Battery service at boot
 

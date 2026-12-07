@@ -107,6 +107,19 @@ the ACPI method also moves the OS passive-cooling trip point (about 59 °C,
 to what the embedded controller does with the mode. Under Linux the
 controller does not run the fan in any mode; see Fan.
 
+## Charge limit
+
+The battery driver supports charge thresholds and UPower uses them
+(defaults: start charging below 75 %, stop at 80 %). To turn the limit on:
+
+    busctl call org.freedesktop.UPower \
+      /org/freedesktop/UPower/devices/battery_qcom_battmgr_bat \
+      org.freedesktop.UPower.Device EnableChargeThreshold b true
+
+`b false` turns it off. UPower remembers the choice across reboots. The
+`system76-power charge-thresholds` profiles do not work on this laptop
+(they need System76 firmware).
+
 ## Fan
 
 The embedded controller accepts temperature reports (command 0x20, sent by

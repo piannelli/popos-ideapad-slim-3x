@@ -1,6 +1,6 @@
 [Unit]
 Description=Lenovo fan mode follows the power profile (Lenovo Slim 3x)
-After=com.system76.PowerDaemon.service systemd-modules-load.service
+After=com.system76.PowerDaemon.service systemd-modules-load.service lenovo-ddrvote.service
 Wants=com.system76.PowerDaemon.service
 
 [Service]

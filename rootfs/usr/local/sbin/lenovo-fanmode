@@ -49,12 +49,33 @@ code_of() {
 	esac
 }
 
+# Memory speed follows the mode too: battery saving releases the
+# slim3x_ddrvote bandwidth vote (about 0.2 W less at idle, RAM latency back
+# to ~225 ns), the other modes hold it. The module's boot value is kept in
+# $DDR_SAVE so it can be restored.
+DDR_PARAM=/sys/module/slim3x_ddrvote/parameters/kbps
+DDR_SAVE=/run/lenovo-ddrvote-kbps
+
+apply_ddr() {
+	[ -w "$DDR_PARAM" ] || return 0
+	ddr_cur=$(cat "$DDR_PARAM")
+	[ -s "$DDR_SAVE" ] || { [ "$ddr_cur" -gt 0 ] && echo "$ddr_cur" > "$DDR_SAVE"; }
+	ddr_full=$(cat "$DDR_SAVE" 2>/dev/null) || return 0
+	case "$1" in
+	quiet) ddr_want=0 ;;
+	*) ddr_want=$ddr_full ;;
+	esac
+	[ "$ddr_cur" = "$ddr_want" ] && return 0
+	echo "$ddr_want" > "$DDR_PARAM" && echo "lenovo-fanmode: memory vote $ddr_want kBps"
+}
+
 read_mode() {
 	i2ctransfer -f -y "$BUS" "w1@$ADDR" "$CMD" r1 2>/dev/null
 }
 
 set_mode() {
 	want=$(code_of "$1") || die "unknown mode: $1"
+	apply_ddr "$1"
 	[ "$(read_mode)" = "$want" ] && return 0
 	i2ctransfer -f -y "$BUS" "w2@$ADDR" "$CMD" "$want" >/dev/null 2>&1 || die "EC write failed"
 	sleep 0.3

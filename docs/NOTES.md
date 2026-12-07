@@ -98,7 +98,8 @@ one byte written to embedded-controller command `0x82` (SMBus write byte
 at I2C address 0x76): `0x11` battery saving, `0x13` standard, `0x15`
 extreme performance. The same command reads the mode back.
 `lenovo-fanmode` does the same, and `lenovo-fanmode.service` follows the
-Pop!_OS power profile (Battery Life / Balanced / High Performance).
+Pop!_OS power profile (Battery Life / Balanced / High Performance). In
+Battery Life it also releases the memory-speed vote (see Memory speed).
 
 Measured: from a cool start, a 45-second all-core load ran at 2.96 GHz in
 all three modes with the same throughput and temperatures. Under Windows
@@ -184,7 +185,12 @@ the three bandwidth-monitor paths; `lenovo-ddrvote.service` loads it.
 | STREAM triad, 2 / 8 threads | 77 / 68 GB/s | 78 / 69 GB/s |
 | idle power (2 x 60 s) | 2.42 W, 2.23 W | 2.40 W, 2.46 W |
 
-The vote is dropped across suspend. Power under load was not measured. To
+The vote is dropped across suspend, and released in the Battery Life power
+profile: `lenovo-fanmode` sets it to 0 there and restores it in Balanced
+and High Performance. A second idle measurement (2026-12-07, screen on,
+alternating twice) put the cost of holding the vote at 0.15-0.2 W
+(3.71 / 3.58 W with it, 3.48 / 3.47 W without); the first one above saw no
+difference. Power under load was not measured. To
 turn it off: `sudo touch /etc/lenovo-slim3x/ddrvote-disabled` and reboot, or
 at run time `echo 0 | sudo tee /sys/module/slim3x_ddrvote/parameters/kbps`.
 The remaining gap to 110 ns is unexplained.

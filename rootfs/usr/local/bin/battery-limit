@@ -1,0 +1,32 @@
+#!/bin/sh
+# Battery charge limit (stops at 80 %, starts again below 75 %; off: charges
+# to 100 %, starts again below 95 %).
+#   battery-limit        show whether the limit is on
+#   battery-limit on     charge to 80 %
+#   battery-limit off    charge to 100 %
+# The setting survives reboots (UPower keeps it).
+set -eu
+DEV=/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat
+
+show() {
+	if upower -i "$DEV" | grep -q 'charge-threshold-enabled: *yes'; then
+		echo "battery limit: on (charges to 80 %)"
+	else
+		echo "battery limit: off (charges to 100 %)"
+	fi
+}
+
+# Through system76-power (rebuilt for this laptop), like the COSMIC battery
+# panel: it switches UPower and, when off, makes charging restart below 95 %.
+set_limit() {
+	busctl call com.system76.PowerDaemon /com/system76/PowerDaemon \
+		com.system76.PowerDaemon SetChargeThresholds "(yy)" "$1" "$2"
+	show
+}
+
+case "${1:-}" in
+"") show ;;
+on) set_limit 70 80 ;;
+off) set_limit 95 100 ;;
+*) echo "usage: battery-limit [on|off]" >&2; exit 2 ;;
+esac

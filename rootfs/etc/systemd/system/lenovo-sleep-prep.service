@@ -1,0 +1,11 @@
+[Unit]
+Description=Finish clock/interconnect sync_state for deep sleep (Lenovo Slim 3x)
+After=systemd-modules-load.service sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lenovo-sleep-prep
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

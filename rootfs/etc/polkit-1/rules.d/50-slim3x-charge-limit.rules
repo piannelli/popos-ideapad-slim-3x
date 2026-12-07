@@ -1,0 +1,7 @@
+// Let the logged-in user switch the battery charge limit (COSMIC battery
+// panel, battery-limit) without a password, as UPower already allows.
+polkit.addRule(function (action, subject) {
+	if (action.id == "com.system76.powerdaemon.set-charge-thresholds" &&
+	    subject.local && subject.active)
+		return polkit.Result.YES;
+});

@@ -32,17 +32,17 @@ card or a touch panel. Those are **untested** here; see
 | Speakers, headphones, headset mic | works | |
 | Internal microphones | works | fixed in this device tree |
 | Camera | works | |
-| Battery, charging, percentage | works | charges over USB-C, 36-53 W seen |
+| Battery, charging, percentage | works | charges over USB-C, 36-54 W seen |
 | CPU frequency scaling | works | |
 | Fan | works | `lenovo-fanctl` sets the fan speed from the chip temperature ([notes](docs/NOTES.md#fan)) |
-| Charge limit | partly tested | 75-80 %, off by default; the limit is accepted, stopping at 80 % not yet observed ([notes](docs/NOTES.md#charge-limit)) |
+| Charge limit | works | 75-80 %, off by default; switch in the COSMIC battery panel or with `battery-limit on/off` ([notes](docs/NOTES.md#charge-limit)) |
 | Performance modes | works | battery saving / standard / performance follow the Pop!_OS power profile ([notes](docs/NOTES.md#performance-modes)) |
 | NVMe, USB-A, USB-C data | works | |
 | USB-C DisplayPort | works | both plug orientations; fixed in this device tree |
 | USB-C charging through a monitor | works | |
 | HDMI video | works | |
 | Fingerprint reader | works | including COSMIC login; fixed in this device tree |
-| Suspend / resume | works | drains about 0.4 W asleep (about 0.8 % per hour) |
+| Suspend / resume | works | drains about 0.19 W asleep (0.36 % per hour, about 11 days from full) ([notes](docs/NOTES.md#sleep)) |
 | Restart | works | needs `efi=noruntime` |
 | Memory speed | worked around | Linux leaves RAM latency at ~225 ns; a small module brings it to ~159 ns ([notes](docs/NOTES.md#memory-speed)) |
 | Hardware clock | partly | read-only counter; offset kept in a file |
@@ -135,8 +135,13 @@ And on the upstream Linux work for Snapdragon X laptops.
 
 ## Licence
 
-BSD-3-Clause, see [LICENSE](LICENSE), except the kernel module in
-`rootfs/usr/src/slim3x-ddrvote-1.0/`, which is GPL-2.0 like the kernel.
+BSD-3-Clause, see [LICENSE](LICENSE), except:
+- the kernel modules in `rootfs/usr/src/slim3x-ddrvote-1.0/` and
+  `rootfs/usr/src/slim3x-sleep-1.0/`, which are GPL-2.0 like the kernel
+  (the LPASS codec drivers there are Linux 7.2 sources with upstream
+  fixes applied);
+- `rootfs/usr/local/share/lenovo-slim3x/system76-power/charge-thresholds-upower.patch`,
+  a change to system76-power, which is GPL-3.0-only like system76-power.
 The built device tree includes Linux kernel device tree sources, which are
 dual-licensed GPL-2.0 / BSD-3-Clause. No Qualcomm or Lenovo firmware is
 distributed here.

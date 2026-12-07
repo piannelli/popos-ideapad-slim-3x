@@ -53,7 +53,10 @@ fi
 # early boot (lenovo-late-drivers loads them once the disk is unlocked);
 # efi=noruntime makes Restart work. With "splash" the graphical unlock
 # screen runs on the firmware framebuffer until the real driver takes over.
-OPTS_LIST="quiet splash loglevel=0 systemd.show_status=false rd.driver.blacklist=msm,qcom_q6v5_pas efi=noruntime"
+# pcie_port_pm=force and the qcrypto blacklist let memory reach its low-power
+# state in sleep (docs/NOTES.md#sleep); the fallback entries leave them out.
+SLEEP_OPTS="pcie_port_pm=force modprobe.blacklist=qcrypto"
+OPTS_LIST="quiet splash loglevel=0 systemd.show_status=false rd.driver.blacklist=msm,qcom_q6v5_pas efi=noruntime $SLEEP_OPTS"
 OPTS_LIST="$OPTS_LIST" python3 - "$R/etc/kernelstub/configuration" <<'EOP'
 import json, os, sys
 p = sys.argv[1]
@@ -110,7 +113,7 @@ menuentry "Pop!_OS" {
 }
 menuentry "Pop!_OS (show boot messages)" {
 	devicetree /dtb/slim3x.dtb
-	linux $P/vmlinuz.efi $VOPTS ignore_loglevel
+	linux $P/vmlinuz.efi $VOPTS $SLEEP_OPTS ignore_loglevel
 	initrd $P/initrd.img
 }
 menuentry "Pop!_OS (show boot messages, safe graphics)" {
@@ -141,7 +144,8 @@ echo "== services"
 chroot "$R" systemctl enable lenovo-late-drivers.service lenovo-fp-check.service \
 	lenovo-rtc-restore.service lenovo-rtc-save.service lenovo-rtc-save.timer \
 	lenovo-kernel-good.service debondragon-fan.service \
-	lenovo-fanmode.service lenovo-battery-check.service lenovo-fanctl.service 2>&1 | grep -v '^Created symlink' || true
+	lenovo-fanmode.service lenovo-battery-check.service lenovo-fanctl.service \
+	lenovo-sleep-prep.service 2>&1 | grep -v '^Created symlink' || true
 # Keep linux-firmware updates from replacing the Wi-Fi firmware taken from Windows.
 if [ -f "$R/usr/lib/firmware/ath11k/WCN6855/hw2.1/board.bin" ]; then
 	for f in amss.bin m3.bin regdb.bin; do

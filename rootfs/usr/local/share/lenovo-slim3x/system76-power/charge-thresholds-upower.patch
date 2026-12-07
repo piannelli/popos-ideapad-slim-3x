@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-only (a change to system76-power, which is GPL-3.0-only)
+--- charge_thresholds.rs.orig	2026-12-07 10:40:59.193285084 +0100
++++ charge_thresholds.rs	2026-12-07 10:40:59.254285804 +0100
+@@ -2,7 +2,7 @@
+ //
+ // SPDX-License-Identifier: GPL-3.0-only
+ 
+-use std::{fs, path::Path};
++use std::{fs, path::Path, process::Command};
+ use system76_power_zbus::ChargeProfile;
+ 
+ const START_THRESHOLD: &str = "/sys/class/power_supply/BAT0/charge_control_start_threshold";
+@@ -10,6 +10,76 @@
+ const UNSUPPORTED_ERROR: &str = "Not running System76 firmware with charge threshold support";
+ const OUT_OF_RANGE_ERROR: &str = "Charge threshold out of range: should be 0-100";
+ const ORDER_ERROR: &str = "Charge end threshold must be strictly greater than start";
++const POWER_SUPPLY: &str = "/sys/class/power_supply";
++const UPOWER_BATTERY: &str = "/org/freedesktop/UPower/devices/battery_";
++const UPOWER_DEVICE: &str = "org.freedesktop.UPower.Device";
++const UPOWER_ERROR: &str = "UPower did not accept the charge limit";
++// With the limit off, charge again below this level. UPower writes start 0,
++// which drivers that clamp it (qcom_battmgr: 50) turn into "wait until the
++// battery is below 50 %" instead of "charge to 100 %".
++const FULL_CHARGE_RESTART: &str = "95";
++
++/// A battery other than BAT0 that has charge-control files, such as
++/// qcom-battmgr-bat on Snapdragon laptops. UPower owns its thresholds (it
++/// keeps them across reboots), so they are switched through UPower.
++fn upower_battery() -> Option<String> {
++    if supports_thresholds() {
++        return None;
++    }
++    fs::read_dir(POWER_SUPPLY).ok()?.flatten().find_map(|entry| {
++        let dir = entry.path();
++        let is_battery = fs::read_to_string(dir.join("type"))
++            .map_or(false, |t| t.trim() == "Battery");
++        let has_thresholds = dir.join("charge_control_start_threshold").exists()
++            && dir.join("charge_control_end_threshold").exists();
++        if is_battery && has_thresholds {
++            entry.file_name().into_string().ok()
++        } else {
++            None
++        }
++    })
++}
++
++fn upower_path(battery: &str) -> String {
++    let id: String =
++        battery.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
++    format!("{UPOWER_BATTERY}{id}")
++}
++
++fn busctl(args: &[&str]) -> anyhow::Result<String> {
++    let out = Command::new("busctl").arg("--system").args(args).output()?;
++    if !out.status.success() {
++        return Err(anyhow::anyhow!(UPOWER_ERROR));
++    }
++    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
++}
++
++fn upower_property(path: &str, name: &str) -> anyhow::Result<String> {
++    // busctl prints "b true" or "u 80": keep the value.
++    let out = busctl(&["get-property", "org.freedesktop.UPower", path, UPOWER_DEVICE, name])?;
++    Ok(out.split_whitespace().last().unwrap_or_default().to_string())
++}
++
++fn upower_get_thresholds(battery: &str) -> anyhow::Result<(u8, u8)> {
++    let path = upower_path(battery);
++    if upower_property(&path, "ChargeThresholdEnabled")? != "true" {
++        return Ok((0, 100));
++    }
++    let start = upower_property(&path, "ChargeStartThreshold")?.parse::<u8>()?;
++    let end = upower_property(&path, "ChargeEndThreshold")?.parse::<u8>()?;
++    Ok((start, end))
++}
++
++fn upower_set_limit(battery: &str, enable: bool) -> anyhow::Result<()> {
++    let path = upower_path(battery);
++    let value = if enable { "true" } else { "false" };
++    busctl(&["call", "org.freedesktop.UPower", &path, UPOWER_DEVICE, "EnableChargeThreshold", "b", value])?;
++    if !enable {
++        let start = Path::new(POWER_SUPPLY).join(battery).join("charge_control_start_threshold");
++        fs::write(start, FULL_CHARGE_RESTART)?;
++    }
++    Ok(())
++}
+ 
+ fn is_supported() -> bool {
+     // For now, only support thresholds on System76 hardware
+@@ -60,6 +130,9 @@
+ }
+ 
+ pub(crate) fn get_charge_thresholds() -> anyhow::Result<(u8, u8)> {
++    if let Some(battery) = upower_battery() {
++        return upower_get_thresholds(&battery);
++    }
+     if !is_supported() || !supports_thresholds() {
+         return Err(anyhow::anyhow!(UNSUPPORTED_ERROR));
+     }
+@@ -74,6 +147,14 @@
+ }
+ 
+ pub(crate) fn set_charge_thresholds((start, end): (u8, u8)) -> anyhow::Result<()> {
++    if let Some(battery) = upower_battery() {
++        if start > 100 || end > 100 {
++            return Err(anyhow::anyhow!(OUT_OF_RANGE_ERROR));
++        }
++        // UPower has one limit (its own start/end, 75-80 % by default):
++        // any end below 100 turns it on, 100 turns it off.
++        return upower_set_limit(&battery, end < 100);
++    }
+     if !is_supported() || !supports_thresholds() {
+         return Err(anyhow::anyhow!(UNSUPPORTED_ERROR));
+     } else if start > 100 || end > 100 {

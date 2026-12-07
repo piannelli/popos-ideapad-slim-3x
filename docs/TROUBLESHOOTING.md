@@ -40,6 +40,25 @@ The fan only starts at 55 °C (50 °C in performance mode).
 Reboot. This happened once after experiments that sent made-up
 temperatures to the embedded controller.
 
+**A power-off dialog appears after waking from sleep.**
+Waking with the power button also sends COSMIC a power-button press.
+Cancel the dialog. Waking with the lid or the touchpad avoids it.
+
+**Sleep drains more than about 0.2 W.**
+Check that the boot options include `pcie_port_pm=force`
+(`cat /proc/cmdline`), that `dkms status` lists `slim3x-sleep` as installed
+for the running kernel, and that `systemctl status lenovo-sleep-prep`
+logged "synced". After a sleep,
+`sudo cat /sys/kernel/debug/qcom_stats/ddr` should show a duration close to
+the sleep length.
+
+**The battery panel's charge-limit switch is missing, or `battery-limit`
+fails.**
+The rebuilt system76-power is not running: `systemctl status
+com.system76.PowerDaemon` should show `/usr/local/lib/slim3x/system76-power`.
+Run `sudo /usr/local/share/lenovo-slim3x/system76-power/build.sh` (needs
+network), then log out and back in.
+
 **Fingerprint reader not found.**
 `lsusb | grep 04f3:0c98`. If it is absent, run
 `sudo systemctl restart lenovo-fp-check` and look at its log.

@@ -53,6 +53,8 @@ DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
   blacklisted: it speaks the reference board's protocol and writes
   registers that mean something else on this laptop.
 - **`lenovo-fanctl`**. Drives the fan; see Fan below.
+- **`lenovo-sleep-prep`** and the **`lenovo-bt-sleep`** sleep hook. See
+  Sleep below.
 
 ## Boot
 
@@ -66,6 +68,9 @@ DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
   tree.
 - **`efi=noruntime`.** Without it, Restart hangs at a blinking cursor: the
   kernel asks the firmware to reset and it never returns.
+- **`pcie_port_pm=force modprobe.blacklist=qcrypto`** on the first two
+  menu entries: lower sleep drain, see Sleep. The fallback entries leave
+  them out.
 - **No `clk_ignore_unused pd_ignore_unused regulator_ignore_unused`.**
   Guides for Snapdragon X laptops usually add these. The laptop boots and
   works without them, and sleep drain dropped from about 1 W to about
@@ -111,15 +116,43 @@ controller does not run the fan in any mode; see Fan.
 ## Charge limit
 
 The battery driver supports charge thresholds and UPower uses them
-(defaults: start charging below 75 %, stop at 80 %). To turn the limit on:
+(defaults: start charging below 75 %, stop at 80 %). The limit is off
+after install. Switch it with the COSMIC battery panel ("maximum charge
+value of 80%") or in a terminal, without sudo:
 
-    busctl call org.freedesktop.UPower \
-      /org/freedesktop/UPower/devices/battery_qcom_battmgr_bat \
-      org.freedesktop.UPower.Device EnableChargeThreshold b true
+    battery-limit          # show
+    battery-limit on       # stop at 80 %, start again below 75 %
+    battery-limit off      # charge to 100 %, start again below 95 %
 
-`b false` turns it off. UPower remembers the choice across reboots. The
-`system76-power charge-thresholds` profiles do not work on this laptop
-(they need System76 firmware).
+Tested: on a 100 W USB-C charger the battery took about 54 W and stopped at
+79.9 % ("Not charging", UPower state pending-charge); off started charging
+again at once. The choice survives reboots: UPower keeps the on/off state
+(`/var/lib/upower/charging-threshold-status`) and the battery firmware
+keeps the thresholds.
+
+How it is wired:
+
+- The COSMIC panel switch talks to system76-power, which supports charge
+  thresholds only on System76, ThinkPad and Huawei laptops and only for a
+  battery called `BAT0` (here it is `qcom-battmgr-bat`).
+  `post-install.sh` rebuilds Pop's own system76-power source with
+  `charge-thresholds-upower.patch` and installs it as
+  `/usr/local/lib/slim3x/system76-power`; a drop-in for
+  `com.system76.PowerDaemon.service` starts it, and starts the packaged
+  binary if it is missing. The patch only changes the charge-threshold
+  code: for a battery other than `BAT0` that has threshold files, it
+  switches UPower's limit, so the panel, `battery-limit` and UPower always
+  agree.
+- Off sets the start threshold to 95. UPower writes 0, the driver clamps it
+  to 50, and the firmware takes start/end as "charge to end, restart when
+  more than end-start below it": with 50/100 a battery at 80 % would not
+  charge until it fell below 50 %.
+- `50-slim3x-charge-limit.rules` (polkit) lets the logged-in user switch
+  without a password, as UPower already allows; system76-power asks for an
+  administrator password by default.
+- After a system76-power package update the rebuilt copy stays in use
+  (still the older version) until you run
+  `sudo /usr/local/share/lenovo-slim3x/system76-power/build.sh` again.
 
 ## Fan
 
@@ -197,10 +230,47 @@ The remaining gap to 110 ns is unexplained.
 
 ## Sleep
 
-Suspend and resume work. Drain is about 0.4 W (0.8 % per hour). The SoC
-never reaches its deepest sleep state: `aosd` and `cxsd` in
-`/sys/kernel/debug/qcom_stats/` stay at a count of zero. That is the
-remaining drain to chase.
+Suspend and resume work, with deep sleep (`mem_sleep` `deep`, PSCI
+SYSTEM_SUSPEND). Drain is about **0.19 W (0.36 % per hour, about 11 days
+from full)**: 10 h with the lid closed went from 79.1 % to 75.4 %. It was
+0.42 W before the changes below, and about 1 W with
+`clk_ignore_unused pd_ignore_unused regulator_ignore_unused`.
+
+What keeps the memory and the audio DSP quiet in sleep (with all of it the
+memory stays in its low-power state for the whole sleep, `ddr` in
+`/sys/kernel/debug/qcom_stats/`):
+
+- **`pcie_port_pm=force`** (boot option). Kernel 7.2 keeps PCIe ports that
+  support hotplug in D0, so the PCIe driver keeps a small memory-bandwidth
+  vote in suspend and the memory never enters low power. Fixed in 7.3.
+- **`modprobe.blacklist=qcrypto`** (boot option and `lenovo-sleep.conf`).
+  The crypto engine driver holds a memory-bandwidth vote; the kernel's
+  software crypto is used instead.
+- **`slim3x-sleep`** (DKMS, 7.2 kernels only):
+  - `slim3x_standby`: sends the audio DSP the "modern standby" message
+    Windows sends (rpmsg channel `APPS_ADSP_PWR_LMTS_GLINK_PORT`), which
+    stops a power-limits timer that otherwise wakes the DSP about 100 times
+    a second; asks the always-on subsystem not to enter its XO-shutdown
+    sleep, which on this SoC family ends in a reset about once an hour; and
+    releases a crystal-oscillator clock the syscon core keeps on for the
+    TCSR block.
+  - The four LPASS codec macro drivers rebuilt from 7.2 sources with the
+    upstream power-management clock fixes (b05482e7ce, b9b23e72ab,
+    eb667d0fbdd3, cd054a6e272c): without them the audio clocks stay on.
+- **`lenovo-sleep-prep`** (service). Some clock controllers wait for every
+  consumer to bind before they turn off what the bootloader left on, and
+  the GPU's GMU never binds. Once the DSPs and the sound card are up, the
+  service completes that step through `state_synced`.
+- **`lenovo-bt-sleep`** (sleep hook, 7.2 only). The Bluetooth UART keeps a
+  bus vote in suspend (fixed in 7.3); the hook stops Bluetooth and unloads
+  `hci_uart` before sleep and restores it after.
+
+Still open: the SoC never reaches CX collapse (`cxsd` stays 0; `aosd` is
+blocked on purpose). The likely missing piece is the Qualcomm PDC series in
+kernel 7.3. Disabling USB wakeup to chase it made resume reset the laptop
+(shared regulators), so leave USB wakeup on. The RTC cannot wake the
+laptop; wake it with the lid, the power button or the touchpad. After a
+power-button wake COSMIC may show its power-off dialog: cancel it.
 
 ## Power off
 

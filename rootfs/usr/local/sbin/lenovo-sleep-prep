@@ -1,0 +1,32 @@
+#!/bin/sh
+# Boot-time preparation for deep sleep on the Lenovo IdeaPad Slim 3 15Q8X10.
+#
+# Some interconnect/clock providers never reach sync_state because a consumer
+# (the GPU GMU, 3d6a000) never binds. Until then they keep every clock and
+# vote left on by the bootloader, and the SoC never collapses CX in suspend.
+# Once the DSPs and the sound card are up, finish sync_state by hand.
+# The sysfs file accepts exactly "1" without a newline.
+set -u
+log() { echo "lenovo-sleep-prep: $*"; }
+
+# Wait up to 60 s for the ADSP and the sound card.
+i=0
+while [ $i -lt 60 ]; do
+	adsp=0
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat "$r/name" 2>/dev/null)" = adsp ] && [ "$(cat "$r/state" 2>/dev/null)" = running ] && adsp=1
+	done
+	[ $adsp = 1 ] && [ -e /proc/asound/card0 ] && break
+	sleep 1; i=$((i + 1))
+done
+[ $i -lt 60 ] || log "ADSP or sound card not up after 60 s, syncing anyway"
+sleep 5
+
+for f in $(find /sys/devices -name state_synced 2>/dev/null); do
+	[ "$(cat "$f")" = 1 ] && continue
+	if printf 1 > "$f" 2>/dev/null; then
+		log "synced ${f%/state_synced}"
+	else
+		log "could not sync ${f%/state_synced}"
+	fi
+done

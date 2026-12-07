@@ -1,0 +1,29 @@
+#!/bin/sh
+# Bluetooth UART and deep sleep (Lenovo IdeaPad Slim 3 15Q8X10, kernel 7.2).
+#
+# While hci_uart holds the Bluetooth UART (a98000.serial) open, the geni
+# serial driver keeps its clocks, interconnect and CX votes through system
+# suspend and the SoC never collapses CX. Kernel 7.3 fixes this
+# (d0cd9c8d0fd5, "serial: qcom-geni: add force suspend/resume to system
+# sleep callbacks"); the driver is built into 7.2, so instead unload
+# hci_uart before sleep and load it again after. Bluetooth reconnects about
+# a second after resume.
+STATE=/run/lenovo-bt-sleep
+case "$(uname -r)" in 7.2.*) ;; *) exit 0 ;; esac
+case "$1" in
+pre)
+	if lsmod | grep -q '^hci_uart '; then
+		systemctl is-active -q bluetooth && echo active > "$STATE" || echo inactive > "$STATE"
+		systemctl stop bluetooth
+		modprobe -r hci_uart
+	fi
+	;;
+post)
+	if [ -f "$STATE" ]; then
+		modprobe hci_uart
+		[ "$(cat "$STATE")" = active ] && systemctl start --no-block bluetooth
+		rm -f "$STATE"
+	fi
+	;;
+esac
+exit 0

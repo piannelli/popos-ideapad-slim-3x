@@ -53,8 +53,10 @@ DebianOnDragon) starts from Qualcomm's X1 CRD reference board.
   blacklisted: it speaks the reference board's protocol and writes
   registers that mean something else on this laptop.
 - **`lenovo-fanctl`**. Drives the fan; see Fan below.
-- **`lenovo-sleep-prep`** and the **`lenovo-bt-sleep`** sleep hook. See
-  Sleep below.
+- **`lenovo-sleep-prep`** and the **`lenovo-bt-sleep`** and
+  **`lenovo-fp-sleep`** sleep hooks. See Sleep below.
+- **`slim3x-helper`** (`/usr/libexec`). The root part of the settings app;
+  see Settings app below.
 
 ## Boot
 
@@ -105,6 +107,13 @@ extreme performance. The same command reads the mode back.
 `lenovo-fanmode` does the same, and `lenovo-fanmode.service` follows the
 Pop!_OS power profile (Battery Life / Balanced / High Performance). In
 Battery Life it also releases the memory-speed vote (see Memory speed).
+
+Battery Life also dims the screen. Upstream system76-power lowers it to
+10 % and nothing brings it back; `profiles-brightness.patch` (applied by
+the same rebuild as the charge limit, see Charge limit) makes it 30 %,
+saves the brightness before lowering it (`/run/slim3x-brightness/`), and
+restores it when you switch to Balanced or High Performance, unless the
+screen is already brighter.
 
 Measured: from a cool start, a 45-second all-core load ran at 2.96 GHz in
 all three modes with the same throughput and temperatures. Under Windows
@@ -265,12 +274,50 @@ memory stays in its low-power state for the whole sleep, `ddr` in
   bus vote in suspend (fixed in 7.3); the hook stops Bluetooth and unloads
   `hci_uart` before sleep and restores it after.
 
+What keeps it asleep:
+
+- **`lenovo-fp-sleep`** (sleep hook). The lock screen starts a fingerprint
+  scan as the laptop goes to sleep. The reader keeps running, resets itself
+  a few seconds later, and the line change on its USB port
+  (`dp_hs_phy_irq` of `a800000.usb`) wakes the laptop 10-15 s after it went
+  to sleep; COSMIC then does not suspend it again, so it stays awake with
+  the screen off (about 1.5 W). The hook switches the reader's USB port off
+  before sleep (`usb6-port1/disable`) and on after; the reader is back
+  about a second after resume. Tested: locked, scan running, 4 h asleep.
+
 Still open: the SoC never reaches CX collapse (`cxsd` stays 0; `aosd` is
 blocked on purpose). The likely missing piece is the Qualcomm PDC series in
 kernel 7.3. Disabling USB wakeup to chase it made resume reset the laptop
 (shared regulators), so leave USB wakeup on. The RTC cannot wake the
 laptop; wake it with the lid, the power button or the touchpad. After a
 power-button wake COSMIC may show its power-off dialog: cancel it.
+
+## Settings app
+
+`slim3x-settings` (app library: "Slim 3x Settings") and `slim3x-applet`
+(panel: add "Slim 3x" in Settings > Desktop > Panel > Applets) are a small
+COSMIC app and panel applet in `apps/slim3x-control/` (Rust, libcosmic).
+`post-install.sh` builds them on the laptop
+(`/usr/local/share/lenovo-slim3x/slim3x-control/install.sh`).
+
+- Panel applet: chip temperature and fan speed, battery and power, fan mode
+  (follow the power profile, or quiet / balanced / performance), the 80 %
+  charge limit, and a link to the app. It can show readings next to its
+  icon (CPU usage, temperature, fan, charge, power, time left), chosen on
+  the app's Panel page, or your own text with `{cpu}` `{temp}` `{fan}`
+  `{charge}` `{power}` `{time}` placeholders. Stored per user in
+  `~/.config/slim3x/panel`.
+- App pages: power profile and fan; battery limit and health; sleep
+  history since boot with the average power of each sleep; health checks
+  (boot options, services, sleep module and hooks, fingerprint reader);
+  details of this unit.
+- Everything that needs root goes through `/usr/libexec/slim3x-helper` and
+  pkexec. `50-slim3x-helper.rules` lets the person at the laptop read the
+  status, run the checks and change the fan mode without a password; any
+  other helper command asks for one. A pinned fan mode is stored in
+  `/etc/lenovo-slim3x/fanmode`.
+- `lenovo-fanctl` writes `temp= mode= pwm= rpm=` to `/run/lenovo-fanctl`
+  once a second (the fan speed every 5 s); the app reads it without root.
 
 ## Power off
 

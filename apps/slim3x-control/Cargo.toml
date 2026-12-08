@@ -1,0 +1,38 @@
+[package]
+name = "slim3x-control"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Settings app and panel applet for the Lenovo IdeaPad Slim 3 15Q8X10 on Pop!_OS COSMIC"
+repository = "https://github.com/piannelli/popos-ideapad-slim-3x"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "slim3x-settings"
+path = "src/bin/settings.rs"
+
+[[bin]]
+name = "slim3x-applet"
+path = "src/bin/applet.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic.git"
+features = [
+    "applet",
+    "applet-token",
+    "dbus-config",
+    "multi-window",
+    "single-instance",
+    "tokio",
+    "wayland",
+    "winit",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"

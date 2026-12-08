@@ -59,6 +59,24 @@ com.system76.PowerDaemon` should show `/usr/local/lib/slim3x/system76-power`.
 Run `sudo /usr/local/share/lenovo-slim3x/system76-power/build.sh` (needs
 network), then log out and back in.
 
+**The laptop wakes up a few seconds after going to sleep, then stays awake.**
+The fingerprint reader woke it (see Sleep in [NOTES.md](NOTES.md)). Check
+that `/usr/lib/systemd/system-sleep/lenovo-fp-sleep` exists and is
+executable; `cat /sys/power/pm_wakeup_irq` after such a wake, looked up in
+`/proc/interrupts`, names the source.
+
+**The screen stays dim after leaving Battery Life.**
+The patched system76-power puts the brightness back; if it does not, it is
+not running: `sudo /usr/local/share/lenovo-slim3x/system76-power/build.sh`.
+
+**Slim 3x settings shows "not running in your desktop session".**
+It was started from a terminal over SSH or with sudo. Open it from the
+panel or the app library instead.
+
+**The Slim 3x panel applet is missing.**
+Add it in Settings > Desktop > Panel > Applets ("Slim 3x"). If it is not
+listed, build it: `sudo /usr/local/share/lenovo-slim3x/slim3x-control/install.sh`.
+
 **Fingerprint reader not found.**
 `lsusb | grep 04f3:0c98`. If it is absent, run
 `sudo systemctl restart lenovo-fp-check` and look at its log.

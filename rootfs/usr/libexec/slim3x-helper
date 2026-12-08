@@ -1,0 +1,78 @@
+#!/bin/sh
+# Root helper for the Slim 3x settings app and panel applet.
+# Run through pkexec; polkit decides which commands need a password
+# (see /usr/share/polkit-1/rules.d/50-slim3x-helper.rules).
+#
+#   slim3x-helper fan auto|quiet|balanced|performance
+#   slim3x-helper status      key=value lines that need root to read
+#   slim3x-helper checks      health checks, one "ok|warn|fail<TAB>name<TAB>detail" per line
+set -u
+PIN=/etc/lenovo-slim3x/fanmode
+die() { echo "slim3x-helper: $*" >&2; exit 1; }
+
+fan() {
+	case "${1:-}" in
+	auto) rm -f "$PIN" ;;
+	quiet|balanced|performance) mkdir -p "${PIN%/*}" && echo "$1" > "$PIN" ;;
+	*) die "fan: unknown mode '${1:-}'" ;;
+	esac
+	/usr/local/sbin/lenovo-fanmode follow >/dev/null || die "fan: the embedded controller did not take the mode"
+	echo "fan=$(/usr/local/sbin/lenovo-fanmode get)"
+}
+
+status() {
+	echo "fan_mode=$(/usr/local/sbin/lenovo-fanmode get 2>/dev/null || echo unknown)"
+	echo "cxsd=$(awk '/Count/{print $2; exit}' /sys/kernel/debug/qcom_stats/cxsd 2>/dev/null || echo ?)"
+	echo "ddr=$(awk '/Count/{print $2; exit}' /sys/kernel/debug/qcom_stats/ddr 2>/dev/null || echo ?)"
+	echo "suspend_ok=$(cat /sys/power/suspend_stats/success 2>/dev/null || echo ?)"
+	echo "suspend_fail=$(cat /sys/power/suspend_stats/fail 2>/dev/null || echo ?)"
+	# Recent sleeps: start and end as epoch seconds (this boot).
+	journalctl -b -k -o short-unix --no-pager -g 'PM: suspend (entry|exit)' 2>/dev/null |
+		awk '/entry/{s=int($1)} /exit/{if (s) print "sleep=" s " " int($1); s=0}' | tail -n 10
+}
+
+line() { printf '%s\t%s\t%s\n' "$1" "$2" "$3"; }
+svc() { # svc <unit> <name>
+	if systemctl is-active -q "$1"; then line ok "$2" "$1 running"
+	elif systemctl is-failed -q "$1"; then line fail "$2" "$1 failed"
+	else line warn "$2" "$1 not running"; fi
+}
+
+checks() {
+	cmd=$(cat /proc/cmdline)
+	for o in pcie_port_pm=force modprobe.blacklist=qcrypto efi=noruntime; do
+		case " $cmd " in *" $o "*) line ok "Boot option $o" "set" ;; *) line fail "Boot option $o" "missing from the kernel command line" ;; esac
+	done
+	svc lenovo-fanctl.service "Fan control"
+	svc lenovo-fanmode.service "Fan mode follows the power profile"
+	svc com.system76.PowerDaemon.service "Power daemon"
+	if tr '\0' ' ' < "/proc/$(systemctl show -p MainPID --value com.system76.PowerDaemon.service)/cmdline" 2>/dev/null | grep -q /usr/local/lib/slim3x/; then
+		line ok "Charge limit in the battery panel" "patched power daemon in use"
+	else
+		line warn "Charge limit in the battery panel" "stock power daemon; run system76-power build.sh again"
+	fi
+	if [ "$(systemctl show -p Result --value lenovo-sleep-prep.service)" = success ] && [ "$(systemctl show -p ActiveEnterTimestampMonotonic --value lenovo-sleep-prep.service)" != 0 ]; then
+		line ok "Deep sleep preparation" "done at boot"
+	else
+		line warn "Deep sleep preparation" "lenovo-sleep-prep did not complete"
+	fi
+	if lsmod | grep -q '^slim3x_standby '; then line ok "Sleep module" "slim3x_standby loaded"
+	else line warn "Sleep module" "slim3x_standby not loaded (dkms status slim3x-sleep)"; fi
+	for h in lenovo-fp-sleep lenovo-bt-sleep lenovo-fanmode; do
+		[ -x "/usr/lib/systemd/system-sleep/$h" ] && line ok "Sleep hook $h" "installed" || line fail "Sleep hook $h" "missing"
+	done
+	if grep -qx 0c98 /sys/bus/usb/devices/*/idProduct 2>/dev/null && grep -qx 04f3 /sys/bus/usb/devices/*/idVendor 2>/dev/null; then line ok "Fingerprint reader" "Elan 04f3:0c98 present"
+	else line warn "Fingerprint reader" "not on the USB bus"; fi
+	case "$(cat /sys/power/mem_sleep 2>/dev/null)" in
+	*"[deep]"*) line ok "Sleep mode" "deep" ;;
+	*) line warn "Sleep mode" "$(cat /sys/power/mem_sleep 2>/dev/null)" ;;
+	esac
+}
+
+[ "$(id -u)" = 0 ] || die "must run as root (pkexec)"
+case "${1:-}" in
+fan) fan "${2:-}" ;;
+status) status ;;
+checks) checks ;;
+*) die "usage: slim3x-helper fan|status|checks" ;;
+esac

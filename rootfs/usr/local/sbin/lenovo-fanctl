@@ -81,10 +81,11 @@ BUS=$(find_bus) || die "embedded controller bus (i2c@b94000) not found"
 case "${1:-status}" in
 run)
 	trap 'release; rm -f "$STATE"; exit 0' INT TERM
-	m=$(mode); pwm=-1; tick=0; on_at=0
+	m=$(mode); pwm=-1; tick=0; on_at=0; r="?"
 	while :; do
 		t=$(soc_temp)
 		[ $((tick % 10)) -eq 0 ] && m=$(mode)
+		[ $((tick % 5)) -eq 0 ] && r=$(rpm)
 		want=$(curve "$t" "$m")
 		# Hysteresis: once running, keep the lowest step until 4 °C below
 		# the start point, and only step down after 30 s at the new level.
@@ -99,7 +100,8 @@ run)
 		elif [ "$pwm" -gt 0 ] && [ $((tick % 30)) -eq 0 ]; then
 			set_pwm "$pwm"   # refresh, in case the controller reset
 		fi
-		echo "temp=$t mode=$m pwm=$pwm" > "$STATE"
+		# Read by the Slim 3x panel and settings app (world-readable).
+		echo "temp=$t mode=$m pwm=$pwm rpm=$r" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
 		tick=$((tick + 1))
 		sleep 1
 	done

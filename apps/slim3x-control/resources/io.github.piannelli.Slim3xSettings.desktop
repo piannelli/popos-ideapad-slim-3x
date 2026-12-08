@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Slim 3x Settings
+Comment=Fan, battery limit, sleep and health checks for the IdeaPad Slim 3 15Q8X10
+Type=Application
+Icon=io.github.piannelli.Slim3x-symbolic
+Exec=slim3x-settings
+Terminal=false
+Categories=COSMIC;Settings;HardwareSettings;
+Keywords=fan;battery;charge;limit;sleep;lenovo;ideapad;
+StartupNotify=true

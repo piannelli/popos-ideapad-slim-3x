@@ -31,6 +31,12 @@ patch --quiet -d "$ROOT/usr/share/alsa/ucm2/Qualcomm/x1e80100" -p1 < patches/ucm
 	install -D -m "$(stat -c %a "rootfs/$f")" "rootfs/$f" "$ROOT/$f"
 done
 
+# 3b. Source of the Slim 3x settings app and panel applet, built on the
+#     laptop by install/post-install.sh.
+(cd apps && find slim3x-control -type f ! -path '*/target/*') | while IFS= read -r f; do
+	install -D -m "$(stat -c %a "apps/$f")" "apps/$f" "$ROOT/usr/local/share/lenovo-slim3x/$f"
+done
+
 # 4. Device tree, kept on the root filesystem so lenovo-dtb-sync can put it
 #    back on the boot partition after kernel updates.
 install -D -m 644 prebuilt/slim3x.dtb "$ROOT/usr/local/share/lenovo-slim3x/slim3x.dtb"

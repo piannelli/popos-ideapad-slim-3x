@@ -1,0 +1,11 @@
+// Slim 3x helper: the person at the laptop may read status, run the health
+// checks and change the fan mode without a password. Anything else asks for
+// the admin password.
+polkit.addRule(function(action, subject) {
+    if (action.id != "io.github.piannelli.slim3x.helper" || !subject.local || !subject.active)
+        return polkit.Result.NOT_HANDLED;
+    var cmd = action.lookup("command_line") || "";
+    if (/^\/usr\/libexec\/slim3x-helper (status|checks|fan (auto|quiet|balanced|performance))$/.test(cmd))
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});

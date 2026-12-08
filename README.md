@@ -50,6 +50,7 @@ card or a touch panel. Those are **untested** here; see
 | HDMI / USB-C audio | untested | playback devices appear; never heard on a screen with speakers |
 | **Power off** | **broken** | the laptop starts again about a second later |
 | Disk encryption prompt | works | graphical unlock screen |
+| Settings app, panel applet | works | fan mode, charge limit, temperature/fan/CPU/battery readings in the panel, sleep history, health checks ([notes](docs/NOTES.md#settings-app)) |
 | BIOS updates | works without Windows | through a UEFI Shell, see [docs/BIOS-UPDATE.md](docs/BIOS-UPDATE.md); done once |
 
 Known problems and their workarounds are in
@@ -112,6 +113,7 @@ variants.
 | `dts/` | Device tree sources |
 | `prebuilt/slim3x.dtb` | The built device tree (FastConnect 6900 variant) |
 | `rootfs/` | Scripts and systemd units installed on the laptop |
+| `apps/slim3x-control/` | Settings app and panel applet (COSMIC) |
 | `patches/` | Change applied to the DebianOnDragon audio profile |
 | `windows/Export-Firmware.ps1` | Copies the firmware out of Windows |
 | `tools/` | Build the device tree and the installer image, install firmware |
@@ -140,8 +142,10 @@ BSD-3-Clause, see [LICENSE](LICENSE), except:
   `rootfs/usr/src/slim3x-sleep-1.0/`, which are GPL-2.0 like the kernel
   (the LPASS codec drivers there are Linux 7.2 sources with upstream
   fixes applied);
-- `rootfs/usr/local/share/lenovo-slim3x/system76-power/charge-thresholds-upower.patch`,
-  a change to system76-power, which is GPL-3.0-only like system76-power.
+- the patches in `rootfs/usr/local/share/lenovo-slim3x/system76-power/`,
+  changes to system76-power, which are GPL-3.0-only like system76-power;
+- the settings app and panel applet in `apps/slim3x-control/`,
+  GPL-3.0-only (it uses libcosmic, MPL-2.0).
 The built device tree includes Linux kernel device tree sources, which are
 dual-licensed GPL-2.0 / BSD-3-Clause. No Qualcomm or Lenovo firmware is
 distributed here.

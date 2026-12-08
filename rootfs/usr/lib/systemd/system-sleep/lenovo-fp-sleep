@@ -1,0 +1,36 @@
+#!/bin/sh
+# Fingerprint reader and suspend (Lenovo IdeaPad Slim 3 15Q8X10).
+#
+# The lock screen starts a fingerprint scan at the moment the laptop goes to
+# sleep. The Elan reader (04f3:0c98, alone on the USB controller a800000)
+# then keeps running, resets itself after a few seconds, and the line change
+# (dp_hs_phy_irq) wakes the laptop 10-15 s after it went to sleep. Switch
+# the reader's USB port off before sleep and on again after; the reader
+# comes back in about a second.
+STATE=/run/lenovo-fp-sleep
+
+reader_port() {
+	for d in /sys/bus/usb/devices/*; do
+		[ "$(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null)" = 04f3:0c98 ] || continue
+		dev=${d##*/}                 # e.g. 6-1
+		hub=${dev%%-*}               # 6
+		port=${dev##*-}              # 1 (the reader sits on a root hub port)
+		p="$(dirname "$(readlink -f "$d")")/$hub-0:1.0/usb$hub-port$port/disable"
+		[ -w "$p" ] && { echo "$p"; return 0; }
+	done
+	return 1
+}
+
+case "$1" in
+pre)
+	p=$(reader_port) && echo 1 > "$p" && echo "$p" > "$STATE"
+	;;
+post)
+	if [ -f "$STATE" ]; then
+		p=$(cat "$STATE")
+		[ -w "$p" ] && echo 0 > "$p"
+		rm -f "$STATE"
+	fi
+	;;
+esac
+exit 0

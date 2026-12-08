@@ -68,6 +68,10 @@ EOP
 # small patch (docs/NOTES.md#charge-limit). Needs network, about a minute.
 /usr/local/share/lenovo-slim3x/system76-power/build.sh ||
 	echo "note: system76-power rebuild failed; battery-limit and the panel switch need it"
+# Slim 3x settings app and panel applet (docs/NOTES.md#settings-app).
+# Needs network; about 10 minutes the first time.
+/usr/local/share/lenovo-slim3x/slim3x-control/install.sh ||
+	echo "note: Slim 3x settings app build failed; everything else works without it"
 systemctl daemon-reload
 systemctl enable --now lenovo-fp-check.service lenovo-rtc-save.timer debondragon-fan.service \
 	lenovo-fanmode.service lenovo-battery-check.service lenovo-fanctl.service

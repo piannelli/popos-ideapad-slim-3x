@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: GPL-3.0-only (system76-power is GPL-3.0; this patch changes src/daemon/profiles.rs)
+--- src/daemon/profiles.rs
++++ src/daemon/profiles.rs
+@@ -20,6 +20,53 @@
+     Backlight, Brightness, Leds, PciDevice, RuntimePM, RuntimePowerManagement, ScsiHost, SysClass,
+ };
+ 
++/// Slim 3x: where the screen brightness is kept while the battery profile
++/// has it lowered, and how far that profile lowers it (upstream: 10 %).
++const SAVED_BRIGHTNESS: &str = "/run/slim3x-brightness";
++const BATTERY_SCREEN_PERCENT: u64 = 30;
++
++/// Slim 3x: remember each screen backlight's brightness before the battery
++/// profile lowers it. An existing entry is kept, so choosing the battery
++/// profile twice does not overwrite the brightness from before the first.
++fn save_screen_brightness() {
++    if let Err(why) = fs::create_dir_all(SAVED_BRIGHTNESS) {
++        log::warn!("failed to create {}: {}", SAVED_BRIGHTNESS, why);
++        return;
++    }
++    for backlight in Backlight::iter().flatten() {
++        let path = Path::new(SAVED_BRIGHTNESS).join(backlight.id());
++        if path.exists() {
++            continue;
++        }
++        match backlight.brightness() {
++            Ok(value) => {
++                if let Err(why) = fs::write(&path, value.to_string()) {
++                    log::warn!("failed to save brightness of {}: {}", backlight.id(), why);
++                }
++            }
++            Err(why) => log::warn!("failed to read brightness of {}: {}", backlight.id(), why),
++        }
++    }
++}
++
++/// Slim 3x: after leaving the battery profile, put back the brightness saved
++/// by save_screen_brightness, unless the screen is already brighter.
++fn restore_screen_brightness() {
++    for backlight in Backlight::iter().flatten() {
++        let path = Path::new(SAVED_BRIGHTNESS).join(backlight.id());
++        let Ok(saved) = fs::read_to_string(&path) else { continue };
++        let _ = fs::remove_file(&path);
++        let (Ok(saved), Ok(current)) = (saved.trim().parse::<u64>(), backlight.brightness()) else {
++            continue;
++        };
++        if saved > current {
++            if let Err(why) = backlight.set_brightness(saved) {
++                log::warn!("failed to restore brightness of {}: {}", backlight.id(), why);
++            }
++        }
++    }
++}
++
+ /// Instead of returning on the first error, we want to collect all errors that occur while
+ /// setting a profile. Even if one parameter fails to set, we'll still be able to set other
+ /// parameters successfully.
+@@ -64,6 +111,7 @@
+             iterate_backlights(Leds::iter_keyboards(), &Brightness::set_if_lower_than, 50)
+         );
+     }
++    restore_screen_brightness();
+ 
+     // Parameters which may cause on certain systems.
+     if pci_runtime_pm_support() {
+@@ -93,6 +141,8 @@
+ 
+ /// Sets parameters for the performance profile
+ pub fn performance(errors: &mut Vec<ProfileError>, _set_brightness: bool) {
++    restore_screen_brightness();
++
+     // Use the ACPI Platform Profile if the hardware is supported by the kernel.
+     if crate::acpi_platform::supported() {
+         crate::acpi_platform::performance();
+@@ -142,7 +192,11 @@
+     );
+ 
+     if set_brightness {
+-        catch!(errors, iterate_backlights(Backlight::iter(), &Brightness::set_if_lower_than, 10));
++        save_screen_brightness();
++        catch!(
++            errors,
++            iterate_backlights(Backlight::iter(), &Brightness::set_if_lower_than, BATTERY_SCREEN_PERCENT)
++        );
+         catch!(errors, iterate_backlights(Leds::iter_keyboards(), &Brightness::set_brightness, 0));
+     }
+ 

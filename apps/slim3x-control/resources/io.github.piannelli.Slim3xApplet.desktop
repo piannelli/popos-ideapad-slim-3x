@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Slim 3x
+Comment=Temperature, fan mode and charge limit
+Type=Application
+Icon=io.github.piannelli.Slim3x-symbolic
+Exec=slim3x-applet
+Terminal=false
+Categories=COSMIC;
+Keywords=COSMIC;
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto

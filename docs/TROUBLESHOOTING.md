@@ -63,7 +63,9 @@ network), then log out and back in.
 The fingerprint reader woke it (see Sleep in [NOTES.md](NOTES.md)). Check
 that `/usr/lib/systemd/system-sleep/lenovo-fp-sleep` exists and is
 executable; `cat /sys/power/pm_wakeup_irq` after such a wake, looked up in
-`/proc/interrupts`, names the source.
+`/proc/interrupts`, names the source. If the reader woke it, the hook puts
+it back to sleep after 20 s without input; `journalctl -t lenovo-fp-sleep`
+shows each time it did.
 
 **The screen stays dim after leaving Battery Life.**
 The patched system76-power puts the brightness back; if it does not, it is

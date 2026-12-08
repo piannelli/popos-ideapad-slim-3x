@@ -4,33 +4,120 @@
 # The lock screen starts a fingerprint scan at the moment the laptop goes to
 # sleep. The Elan reader (04f3:0c98, alone on the USB controller a800000)
 # then keeps running, resets itself after a few seconds, and the line change
-# (dp_hs_phy_irq) wakes the laptop 10-15 s after it went to sleep. Switch
-# the reader's USB port off before sleep and on again after; the reader
-# comes back in about a second.
+# (dp_hs_phy_irq or dm_hs_phy_irq) wakes the laptop 10-15 s after it went to
+# sleep. Nothing puts it back to sleep, so the battery runs down.
+#
+# 1. Switch the reader's USB port off before sleep and on again after; the
+#    reader comes back in about a second.
+# 2. If the laptop still woke up because of the reader's controller, nobody
+#    asked for it: unless the keyboard, touchpad, lid or power button is used
+#    within RESLEEP_WAIT seconds, suspend again (at most RESLEEP_MAX times in
+#    a row).
 STATE=/run/lenovo-fp-sleep
+COUNT=/run/lenovo-fp-resleep
+RESLEEP_WAIT=20
+RESLEEP_MAX=10
+SELF=$(readlink -f "$0")
 
-reader_port() {
+log() { echo "$*" | systemd-cat -t lenovo-fp-sleep 2>/dev/null || true; }
+
+reader_dev() {
 	for d in /sys/bus/usb/devices/*; do
-		[ "$(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null)" = 04f3:0c98 ] || continue
-		dev=${d##*/}                 # e.g. 6-1
-		hub=${dev%%-*}               # 6
-		port=${dev##*-}              # 1 (the reader sits on a root hub port)
-		p="$(dirname "$(readlink -f "$d")")/$hub-0:1.0/usb$hub-port$port/disable"
-		[ -w "$p" ] && { echo "$p"; return 0; }
+		[ "$(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null)" = 04f3:0c98 ] && { echo "$d"; return 0; }
 	done
 	return 1
 }
 
+reader_port() {
+	d=$1
+	dev=${d##*/}                 # e.g. 6-1
+	hub=${dev%%-*}               # 6
+	port=${dev##*-}              # 1 (the reader sits on a root hub port)
+	p="$(dirname "$(readlink -f "$d")")/$hub-0:1.0/usb$hub-port$port/disable"
+	[ -w "$p" ] && echo "$p"
+}
+
+# Devicetree node of the USB controller (the one with the PHY wake lines).
+controller_node() {
+	p=$(readlink -f "$1")
+	while [ "$p" != / ]; do
+		[ -f "$p/of_node/interrupt-names" ] && grep -q hs_phy_irq "$p/of_node/interrupt-names" &&
+			{ readlink -f "$p/of_node"; return 0; }
+		p=$(dirname "$p")
+	done
+	return 1
+}
+
+# PDC line numbers the controller's interrupts use.
+controller_pdc_lines() {
+	ph=
+	for c in /proc/device-tree/soc@0/*/compatible; do
+		grep -q 'qcom,pdc' "$c" 2>/dev/null || continue
+		ph=$(od -An -tu4 --endian=big "${c%/compatible}/phandle" | tr -d ' ')
+		break
+	done
+	[ -n "$ph" ] || return 1
+	od -An -tu4 --endian=big -v "$1/interrupts-extended" |
+		tr -s ' ' '\n' | awk -v ph="$ph" 'NF { if (take) { print; take = 0 } else if ($1 == ph) take = 1 }'
+}
+
+# Did the reader's controller wake us?
+woken_by_reader() {
+	node=$1
+	irq=$(cat /sys/power/pm_wakeup_irq 2>/dev/null) || return 1
+	[ "$(cat /sys/kernel/irq/"$irq"/chip_name 2>/dev/null)" = PDC ] || return 1
+	case "$(cat /sys/kernel/irq/"$irq"/actions 2>/dev/null)" in *hs_phy_irq) ;; *) return 1 ;; esac
+	hw=$(cat /sys/kernel/irq/"$irq"/hwirq)
+	controller_pdc_lines "$node" | grep -qx "$hw"
+}
+
+# Interrupt count of everything a person uses to wake the laptop.
+input_irqs() {
+	grep -E 'hid-over-i2c|lid|pmic_pwrkey|gpio-keys' /proc/interrupts |
+		awk '{ s = 0; for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+$/) s += $i; else break; t += s } END { print t + 0 }'
+}
+
+resleep() {
+	sleep 3
+	before=$(input_irqs)
+	sleep "$RESLEEP_WAIT"
+	if [ "$(input_irqs)" != "$before" ]; then
+		log "someone is using the laptop, staying awake"
+		rm -f "$COUNT"
+		return 0
+	fi
+	n=$(($(cat "$COUNT" 2>/dev/null || echo 0) + 1))
+	if [ "$n" -gt "$RESLEEP_MAX" ]; then
+		log "woken by the fingerprint reader $RESLEEP_MAX times in a row, giving up"
+		rm -f "$COUNT"
+		return 0
+	fi
+	echo "$n" > "$COUNT"
+	log "woken by the fingerprint reader, nobody around: going back to sleep ($n)"
+	systemctl suspend
+}
+
 case "$1" in
 pre)
-	p=$(reader_port) && echo 1 > "$p" && echo "$p" > "$STATE"
+	d=$(reader_dev) || exit 0
+	node=$(controller_node "$d")
+	p=$(reader_port "$d") && echo 1 > "$p"
+	printf '%s\n%s\n' "$p" "$node" > "$STATE"
 	;;
 post)
-	if [ -f "$STATE" ]; then
-		p=$(cat "$STATE")
-		[ -w "$p" ] && echo 0 > "$p"
-		rm -f "$STATE"
+	[ -f "$STATE" ] || exit 0
+	{ read -r p; read -r node; } < "$STATE"
+	rm -f "$STATE"
+	[ -n "$p" ] && [ -w "$p" ] && echo 0 > "$p"
+	if [ -n "$node" ] && woken_by_reader "$node"; then
+		systemd-run --no-block --quiet --collect --unit=lenovo-fp-resleep "$SELF" resleep ||
+			log "could not start the re-sleep check"
+	else
+		rm -f "$COUNT"
 	fi
+	;;
+resleep)
+	resleep
 	;;
 esac
 exit 0

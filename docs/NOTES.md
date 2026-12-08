@@ -284,6 +284,15 @@ What keeps it asleep:
   the screen off (about 1.5 W). The hook switches the reader's USB port off
   before sleep (`usb6-port1/disable`) and on after; the reader is back
   about a second after resume. Tested: locked, scan running, 4 h asleep.
+  That is not always enough: on 2026-12-08 the reader was reset in the
+  middle of the lock-screen scan just before sleep, and its other line
+  (`dm_hs_phy_irq`) woke the laptop 12 s later; it then stayed awake until
+  the battery was at 10 %. So the hook also checks, after every resume,
+  whether `/sys/power/pm_wakeup_irq` is one of the reader controller's PDC
+  lines (read from its devicetree node). If so, and nobody touches the
+  keyboard, touchpad, lid or power button in the next 20 s, it suspends
+  again (`systemctl suspend`, so inhibitors still apply; at most 10 times in
+  a row). Each such re-sleep is logged: `journalctl -t lenovo-fp-sleep`.
 
 Still open: the SoC never reaches CX collapse (`cxsd` stays 0; `aosd` is
 blocked on purpose). The likely missing piece is the Qualcomm PDC series in
